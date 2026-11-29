@@ -152,13 +152,26 @@ const schedSettings = () => ({ ...state.settings, weekendDays: weekendDays() });
 const nextFireAt = () => scheduleNext(schedSettings(), state.lastShown, Date.now());
 
 const RANK = { '!!!': 3, '!!': 2, '!': 1 };
+// the 📌 routine (owner 2026-11-28/29, T3 + T3-R): every top task tagged "#pin" is an item; items tick for TODAY only
+// (pick A) — kept here in state.routine { day, done: [item task uids] }, never in the note, so the app never rewrites the note on its own each
+// morning. A new day = an empty set: every item is back.
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const routineToday = () => (state.routine && state.routine.day === dayKey() ? new Set(state.routine.done || []) : new Set());
+function routineToggle(uid) {
+  const s = routineToday();
+  if (s.has(uid)) s.delete(uid); else s.add(uid);
+  state.routine = { day: dayKey(), done: [...s] }; saveState();
+  return s.has(uid);
+}
 function snapshot() {
   // subtasks, open + done alike: ph = a first-level phase; under = the uid of the first-level subtask it sits under
   // (null = first-level itself). subInfo carries the note's nesting (owner 2026-10-29).
+  const today = routineToday();
   const subSnap = (f, t) => f.subInfo(t).map(({ sub: s, under }) => { const sn = IMG.split(f.subNotesOf(t, s)); return { t: s.title, uid: s.uid || null, done: s.checked, p: s.priority || null, ph: !!s.phase, under: under ? (under.uid || null) : null, c: s.created || null, u: s.updated || null, n: sn.text, im: sn.images, i: (s.uid && (state.icons || {})[s.uid]) || null }; }); // t = the note's title = the address; n = its description text (N2); im = its image link names (E2a, never text); i = its picked icon
   const collect = (f, group) => f.topTasks().filter(t => !t.checked).map(t => ({
     id: f.id(t), uid: t.uid || null, file: group, title: t.title, // uid = the hidden id (references); raw: **bold** etc. render in the app (UI.inline)
-    priority: t.priority, active: !!t.active,
+    priority: t.priority, active: !!t.active && !t.pin, pin: !!t.pin, // pin = a 📌 routine item (T3-R): never Now, gathered into one block after the Now tasks
+    pinDone: !!t.pin && !!t.uid && today.has(t.uid), // done TODAY (state.routine), never in the note
     dueText: dueTextOf(t), dueTime: t.time != null ? fmtTime(t.time) : null,
       dueTs: t.due || t.time != null ? resolveDue(t.due, t.time) : null,
       notes: IMG.split(f.notesOf(t)).text, imgs: IMG.split(f.notesOf(t)).images, // E2a: image link lines never reach a renderer as text
@@ -197,6 +210,7 @@ function snapshot() {
     // order (owner, 2026-09-27): Now first, then due date (soonest; none last), then priority, then last edit (newest).
     // Ties (e.g. no stamps) keep the note's own order: Array.sort is stable.
     ((b.active ? 1 : 0) - (a.active ? 1 : 0)) ||
+    ((b.pin ? 1 : 0) - (a.pin ? 1 : 0)) || // T3: Now → 📌 routine → the rest
     ((a.dueTs || Infinity) - (b.dueTs || Infinity)) ||
     ((RANK[b.priority] || 0) - (RANK[a.priority] || 0)) ||
     (b.updatedTs - a.updatedTs));
@@ -389,7 +403,7 @@ async function showIsland(opts = {}) {
   // click on Windows — the island looked alive but ignored clicks after a timed pop (owner report, 2026-09-27; reproduced
   // with real OS clicks, CDP clicks never showed it). showInactive still never takes focus: only the user's own click does.
   sendSnap(); island.setFocusable(true); island.setSkipTaskbar(true); applyThrough(); island.showInactive();
-  island.webContents.send('island-shown', { fresh: !wasHidden }); // always: resets renderer state (cancels stuck animations, replays drop-in)
+  island.webContents.send('island-shown', { fresh: !wasHidden, auto: !!opts.auto }); // auto = the timed pop (T3: it peeks at what sits below) // always: resets renderer state (cancels stuck animations, replays drop-in)
   if (state.settings.soundOn) island.webContents.send('play-sound');
   // keyboard summon only: the island takes focus so arrows/Enter/Space work. Timed pops NEVER steal focus.
   if (opts.focus) { island.setFocusable(true); island.setSkipTaskbar(true); applyThrough(); island.focus(); island.webContents.send('island-focus'); }
@@ -807,7 +821,7 @@ function createTray() {
     const nf = new Date(nextFireAt());
     const time = `${String(nf.getHours()).padStart(2, '0')}:${String(nf.getMinutes()).padStart(2, '0')}`;
     tray.setToolTip(tt(uiLang(), 'tray.tip', { t: time, sc: state.settings.shortcut }));
-    if (state.onboarded && Date.now() >= nextFireAt()) { state.lastShown = Date.now(); saveState(); showIsland(); }
+    if (state.onboarded && Date.now() >= nextFireAt()) { state.lastShown = Date.now(); saveState(); showIsland({ auto: true }); }
   };
   tick();
   setInterval(tick, 15000);
@@ -828,7 +842,7 @@ ipcMain.on('open-window', (_e, tab) => openWindow(tab));
 ipcMain.handle('toggle-active', (_e, id, file) => {
   const f = fileFor(file);
   const t = f.findById(id);
-  if (!t) return;
+  if (!t || t.pin) return; // a 📌 routine is never Now (T3)
   const prev = t.active, prevU = t.updated;
   const label = t.title.replace(/\*\*/g, '');
   f.toggleActive(id); f.save();
@@ -836,7 +850,77 @@ ipcMain.handle('toggle-active', (_e, id, file) => {
   sendSnap(); pushUndoToWindow(token);
   if (mainWin) mainWin.webContents.send('tasks-changed');
 });
-ipcMain.handle('toggle-subtask', (_e, file, parentId, subTitle, session) => subtaskWrite(file, parentId, session, f => f.toggleSubtask(parentId, subTitle)));
+// the 📌 routine (owner 2026-11-29, T3-R pick B): EVERY task tagged #pin is one item; a note's items gather into one
+// block after the Now tasks. A tick = done TODAY (state.routine, by the task's hidden uid) — the note never changes.
+// The window ticks through routine-tick; the island's block reuses the Now card's subtask list, so its ticks arrive as
+// toggle-subtask with parentId '@pins' and the item's title.
+function routineTick(file, id) {
+  const f = fileFor(file);
+  let t = f.findById(id);
+  if (!t || !t.pin) return { ok: false };
+  if (!t.uid) { f.ensureIds(otherUids(file)); f.save(); t = f.findById(id); } // a hand-typed line gets its hidden id first
+  const on = routineToggle(t.uid);
+  sendSnap(); if (mainWin) mainWin.webContents.send('tasks-changed');
+  return { ok: true, changed: true, today: on };
+}
+ipcMain.handle('routine-tick', (_e, file, id) => routineTick(file, id));
+ipcMain.handle('toggle-subtask', (_e, file, parentId, subTitle, session) => {
+  if (String(parentId).startsWith('@pins')) { // the island's 📌 block (T3-R): parent "@pins:<file>", the title = the item
+    const f = fileFor(file), t = f.topTasks().find(x => x.pin && !x.checked && x.title === subTitle);
+    return t ? routineTick(file, f.id(t)) : { ok: false };
+  }
+  return subtaskWrite(file, parentId, session, g => g.toggleSubtask(parentId, subTitle));
+});
+// pin / unpin a task as a 📌 routine item (owner 2026-11-28, T3): the editor's ⋯ menu, inside its session (one Undo)
+// The id carries the pin, so it changes: the new one comes back (found by the hidden uid) and the editor adopts it.
+ipcMain.handle('pin-set', (_e, file, id, on, session) => {
+  const f0 = fileFor(file), t0 = f0.findById(id);
+  if (!t0) return { ok: false };
+  if (!t0.uid) { f0.ensureIds(otherUids(file)); f0.save(); }
+  const uid = fileFor(file).findById(id).uid;
+  const r = subtaskWrite(file, id, session, f => f.setPin(id, on));
+  const f1 = fileFor(file), t1 = f1.topTasks().find(x => x.uid === uid);
+  return { ...r, id: t1 ? f1.id(t1) : id };
+});
+// a 📌 item → a real task (targetId null: "Task") or into a task ("Sub" in the window, the editor's Routine list / Tab
+// suggestion). The item stays pinned. It brings its priority, description and icon, and its subtasks — the template:
+// as a new task they keep their shape (phases + steps); inside a target the item becomes a PHASE and every subtask of
+// it a step under it. Image lines never copy (a removed image deletes its file, which the 📌 still needs).
+ipcMain.handle('routine-add', (_e, file, itemId, targetId, session, targetFile) => { // targetFile: the target's note when it is the other one
+  if (file !== 'work' && file !== 'personal') return { ok: false };
+  const f = fileFor(file), p = f.findById(itemId);
+  if (!p || !p.pin) return { ok: false };
+  const icons = state.icons || {}, iconOf = x => (x.uid ? icons[x.uid] || null : null);
+  const subs = f.subInfo(p).map(({ sub: s, under }) => ({ line: (s.priority ? s.priority + ' ' : '') + s.title, title: s.title, notes: IMG.split(f.subNotesOf(p, s)).text, icon: iconOf(s), ph: !!s.phase, under: under ? under.title : null }));
+  const head = { line: (p.priority ? p.priority + ' ' : '') + p.title, title: p.title, notes: IMG.split(f.notesOf(p)).text, icon: iconOf(p) };
+  const iconTo = (uid, name) => { if (uid && name) { state.icons = state.icons || {}; state.icons[uid] = name; return true; } return false; };
+  const iconSubs = (g, parentId, list) => { const t = g.findById(parentId), all = t ? g.subtasksOf(t) : []; let any = false; for (const s of list) any = iconTo((all.filter(x => x.title === s.title).pop() || {}).uid, s.icon) || any; return any; };
+  if (!targetId) { // a new task in the same note, where the composer adds one — the same shape as the pinned one
+    // filled under a UNIQUE temporary title: ids follow titles, and an earlier copy still open would take its subtasks
+    const t = f.addTask({ title: p.title + ' \u2063' + Date.now().toString(36), priority: p.priority || null });
+    if (!t) return { ok: false };
+    const tmp = f.id(t);
+    if (head.notes.length) f.setNotes(tmp, head.notes);
+    for (const s of subs) { f.addSubtask(tmp, s.line, s.under, s.notes); if (s.ph) f.setPhase(tmp, s.title, true); } // note order: a phase lands before its steps
+    const iconed = iconSubs(f, tmp, subs);
+    t.title = p.title; t.dirty = true; f._index();
+    const nid = f.id(t);
+    f.save();
+    if (iconTo(t.uid, head.icon) | iconed) saveState();
+    sendSnap(); if (mainWin) mainWin.webContents.send('tasks-changed');
+    return { ok: true, id: nid };
+  }
+  const add = g => {
+    g.addSubtask(targetId, head.line, null, head.notes);
+    if (subs.length) { g.setPhase(targetId, head.title, true); for (const s of subs) g.addSubtask(targetId, s.line, head.title, s.notes); }
+  };
+  const tf = targetFile === 'work' || targetFile === 'personal' ? targetFile : file;
+  let r;
+  if (session) r = subtaskWrite(tf, targetId, session, add);
+  else { const g = fileFor(tf); if (!g.findById(targetId)) return { ok: false }; add(g); g.save(); sendSnap(); if (mainWin) mainWin.webContents.send('tasks-changed'); r = { ok: true, changed: true }; }
+  if (r && r.ok && (head.icon || subs.some(s => s.icon)) && iconSubs(fileFor(tf), targetId, [head, ...subs])) { saveState(); sendSnap(); if (mainWin) mainWin.webContents.send('tasks-changed'); }
+  return r;
+});
 ipcMain.handle('subtask-priority', (_e, file, parentId, subTitle, p, session) => subtaskWrite(file, parentId, session, f => f.setSubtaskPriority(parentId, subTitle, p)));
 ipcMain.handle('rename-subtask', (_e, file, parentId, subTitle, newTitle, session, notes) => subtaskWrite(file, parentId, session, f => {
   const renamed = f.renameSubtask(parentId, subTitle, newTitle);
@@ -1161,10 +1245,19 @@ ipcMain.handle('add-task', (_e, file, data) => {
   f.save(); sendSnap(); if (mainWin) mainWin.webContents.send('tasks-changed');
   return { ok: !!t, id: t ? f.id(t) : null };
 });
-ipcMain.handle('add-subtask', (_e, file, parentId, title, session, under, notes) => { // under = a phase title → a step of it; notes = its description lines (N2)
-  if (session) return subtaskWrite(file, parentId, session, f => f.addSubtask(parentId, title, under, notes));
-  const f = fileFor(file); f.addSubtask(parentId, title, under, notes); f.save(); sendSnap();
-  if (mainWin) mainWin.webContents.send('tasks-changed');
+// extra (owner 2026-11-28, T1): the new-subtask field's tabs — { phase: true } makes it a phase in the SAME write (one Undo);
+// { icon } lands in state.icons by its fresh hidden id, like icon-set (icons live outside the note, so outside Undo too)
+ipcMain.handle('add-subtask', (_e, file, parentId, title, session, under, notes, extra) => { // under = a phase title → a step of it; notes = its description lines (N2)
+  const name = subMeta(title).title, ph = !!(extra && extra.phase) && !under, icon = extra && ICONS.cleanName(extra.icon);
+  const add = f => { f.addSubtask(parentId, title, under, notes); if (ph) f.setPhase(parentId, name, true); };
+  let r;
+  if (session) r = subtaskWrite(file, parentId, session, add);
+  else { const f = fileFor(file); add(f); f.save(); sendSnap(); if (mainWin) mainWin.webContents.send('tasks-changed'); r = { ok: true, changed: true }; }
+  if (icon && r && r.ok) {
+    const f = fileFor(file), t = f.findById(parentId), sub = t && f.subtasksOf(t).filter(s => s.title === name).pop();
+    if (sub && sub.uid) { state.icons = state.icons || {}; state.icons[sub.uid] = icon; saveState(); sendSnap(); if (mainWin) mainWin.webContents.send('tasks-changed'); }
+  }
+  return r;
 });
 ipcMain.handle('add-subtasks', (_e, file, parentId, items, session, under) => // several subtasks / steps from blank-line blocks (owner 2026-11-15, P2): ONE write, the session's one Undo
   subtaskWrite(file, parentId, session, f => { for (const s of items || []) if (s && String(s.title || '').trim()) f.addSubtask(parentId, s.title, under || null, s.notes || []); }));

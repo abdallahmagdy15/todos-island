@@ -167,7 +167,8 @@ body.expanded .rtitle { -webkit-line-clamp: 99; overflow: visible; }
 .rd-inner { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-2); color: var(--muted); }
 .rd-inner .rd-note { font-style: italic; }
 .rd-inner > :first-child { margin-top: 6px; }
-.row.hovered { background: var(--accent-soft); border-color: var(--accent-border); }
+/* a rested row is a neutral tint, never the accent: after ★ (Not now) the old Now card must not look unchanged (owner 2026-11-29, T5) */
+.row.hovered { background: color-mix(in srgb, var(--ink) 7%, transparent); border-color: color-mix(in srgb, var(--ink) 12%, transparent); }
 .row.hovered .rtitle { -webkit-line-clamp: 99; overflow: visible; }
 .row.hovered .row-sub { display: none; }
 .row.hovered .rd-wrap { grid-template-rows: 1fr; }
@@ -363,3 +364,27 @@ body.expanded .rtitle { -webkit-line-clamp: 99; overflow: visible; }
 :root[data-material="frosted"] body[data-glass="lens"] #pill { text-shadow: none; border-color: var(--g-edge);
   box-shadow: 0 0 0 0.5px var(--f-hair), 0 16px 40px -8px var(--isl-shadow), 0 3px 10px -2px var(--isl-shadow-near); }
 :root[data-material="frosted"] .btn-done { box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--accent) 75%, #000), 0 1px 1.5px var(--drop); }
+
+/* ---- the 📌 routine (owner 2026-11-29, T3 pick A "warm tint"): under the Now card(s), above the rows. Its subtasks use
+   the Now card's list (.ac-subs: 3 open, "N more", "N done" folds) */
+.pin-card { margin: 2px 10px 8px; padding: 7px 12px 5px; background: var(--pin-soft); border: 1px solid var(--pin-border); border-radius: var(--r-inner); }
+.pc-head { display: flex; align-items: center; gap: 8px; }
+.pc-head .pc-pin { flex: none; width: 14px; height: 14px; color: var(--pin); }
+.pc-title { flex: 1; min-width: 0; font-weight: 650; font-size: var(--fs-task); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-cnt { flex: none; font-size: var(--fs-1); color: var(--muted); font-variant-numeric: tabular-nums; }
+.pin-card .ac-subs { margin-top: 3px; } /* compact (owner 2026-11-29): no progress bar, tighter */
+/* "↓ N more below" (T3): sticks to the bottom edge while tasks sit below; the fade mask steps aside for it */
+.below { position: sticky; bottom: 2px; z-index: 2; display: block; width: fit-content; margin: 6px auto 0; border: 0; font-family: inherit; line-height: 1.4; padding: 3px 11px; border-radius: 999px; cursor: pointer;
+  font-size: var(--fs-1); font-weight: 650; color: var(--muted); background: color-mix(in srgb, var(--card) 94%, transparent);
+  box-shadow: inset 0 0 0 1px var(--rim-hi, rgba(255,255,255,.4)), 0 4px 12px -4px rgba(10, 15, 30, 0.35); transition: color var(--d-1) ease; }
+.below:hover { color: var(--accent); }
+#body.has-more.below-on { -webkit-mask-image: none; mask-image: none; }
+/* a 📌 item's Edit (owner 2026-11-29): the subtask Copy look, but it comes at once on hover (an action you came for) */
+.sedit { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; cursor: pointer;
+  color: var(--muted); background: var(--pill-bg); box-shadow: inset 0 0 0 1px var(--rim-hi), 0 0 0 1px var(--rule), 0 4px 10px -4px rgba(10, 15, 30, .4);
+  opacity: 0; transform: scale(.85); pointer-events: none; transition: opacity 120ms ease, transform 200ms var(--ease-spring), color 120ms ease; }
+.pin-card .sub .scopy + .sedit, .pin-card .sub .sedit { margin-inline-start: 4px; }
+.pin-card .sub .scopy { margin-inline-start: auto; }
+.pin-card .sub:hover .sedit, .sedit:focus-visible { opacity: 1; transform: none; pointer-events: auto; }
+.sedit:hover { color: var(--accent); }
+.sedit .ic { width: 12px; height: 12px; stroke-width: 2; }

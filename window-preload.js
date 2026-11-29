@@ -17,7 +17,10 @@ contextBridge.exposeInMainWorld('api', {
   updateTask: (file, id, patch) => ipcRenderer.invoke('update-task', file, id, patch),
   toggleActive: (id, file) => ipcRenderer.invoke('toggle-active', id, file),
   addTask: (file, data) => ipcRenderer.invoke('add-task', file, data),
-  addSubtask: (file, parentId, title, session, under, notes) => ipcRenderer.invoke('add-subtask', file, parentId, title, session, under, notes), // under = a phase title → a step; notes = description lines (N2)
+  pinSet: (file, id, on, session) => ipcRenderer.invoke('pin-set', file, id, on, session), // the 📌 routine (T3)
+  routineAdd: (file, itemId, targetId, session, targetFile) => ipcRenderer.invoke('routine-add', file, itemId, targetId, session, targetFile), // a 📌 item → a task / into a task (T3-R)
+  routineTick: (file, id) => ipcRenderer.invoke('routine-tick', file, id), // a 📌 item done today / not (T3-R)
+  addSubtask: (file, parentId, title, session, under, notes, extra) => ipcRenderer.invoke('add-subtask', file, parentId, title, session, under, notes, extra), // extra = { phase, icon } (T1) // under = a phase title → a step; notes = description lines (N2)
   addSubtasks: (file, parentId, items, session, under) => ipcRenderer.invoke('add-subtasks', file, parentId, items, session, under), // blank-line blocks → several subtasks, one write + one Undo (owner 2026-11-15)
   toggleSubtask: (file, parentId, title, session) => ipcRenderer.invoke('toggle-subtask', file, parentId, title, session),
   subtaskPriority: (file, parentId, title, p, session) => ipcRenderer.invoke('subtask-priority', file, parentId, title, p, session),

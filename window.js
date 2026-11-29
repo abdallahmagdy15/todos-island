@@ -8,7 +8,14 @@ function taskRows() {
   if (!snap) return [];
   if (currentTab === 'done') return (snap.done || []).filter(d => d.file === doneNote()); // newest done first (snapshot order)
   const sec = snap.sections.find(s => (currentTab === 'work' ? s.name === 'Work' : s.name === 'Personal'));
-  return sec ? ordered(sec.items, currentTab) : [];
+  if (!sec) return [];
+  return ordered(sec.items, currentTab).filter(t => !t.pin); // 📌 items are not rows: they gather in one block (pinItems, T3-R)
+}
+// the 📌 routine items of the shown note (owner 2026-11-29, T3-R pick B): every task tagged #pin, in the snapshot order
+function pinItems() {
+  if (!snap || currentTab === 'done') return [];
+  const sec = snap.sections.find(s => (currentTab === 'work' ? s.name === 'Work' : s.name === 'Personal'));
+  return sec ? sec.items.filter(t => t.pin && !t.shadow) : [];
 }
 // ORDER STAYS PUT (owner 2026-09-29): the list is sorted (Now → due → priority → last edit) when the window OPENS
 // (a fresh window, the tray / island bringing it forward, or un-minimizing). While it stays open, edits, Now, subtask
@@ -193,6 +200,21 @@ function subRowsHtml(t, searching, view) {
     return u.open ? head + `<div class="wsteps"><div class="wsteps-in">${u.steps.map(s => row(s)).join('')}</div></div>` : head;
   }).join('');
 }
+// the 📌 block (owner 2026-11-29, T3-R pick B, warm tint, compact, no bar): every pinned task of the note is ONE item.
+// [ ] = done TODAY (state, never the note; back tomorrow) · the title opens its editor (that is where items are edited)
+// · "N steps" = its subtasks, the template · hover: Task (a real task from it) · Sub (into another task). Open first.
+function pinBlockHtml(items) {
+  const done = items.filter(t => t.pinDone), open = items.filter(t => !t.pinDone);
+  const one = t => `<div class="pb-item${t.pinDone ? ' done' : ''}" data-pitem="${esc(t.id)}" data-file="${t.file}">
+      <button type="button" class="pb-tick" data-rtick title="${esc(T('pin.tick'))}" aria-label="${esc(T('pin.tick'))}: ${esc(plain(t.title))}">${t.pinDone ? '[x]' : '[ ]'}</button>
+      ${t.priority ? `<span class="bang ${bangCls(t.priority)}">${esc(t.priority)}</span>` : ''}<span class="pb-t">${window.UI.taskIcon(t.icon)}${inline(t.title)}</span>${t.subs.length ? `<span class="pb-n">${esc(T('pin.steps', { n: t.subs.length }))}</span>` : ''}
+      <span class="racts"><button type="button" class="ract" data-redit title="${esc(T('pin.editTitle'))}">${window.UI.icon('pencil')}${esc(T('pin.edit'))}</button><button type="button" class="ract" data-radd title="${esc(T('pin.addTaskTitle'))}">${window.UI.icon('plus')}${esc(T('pin.addTask'))}</button><button type="button" class="ract" data-rsub title="${esc(T('pin.addSubTitle'))}">${window.UI.icon('plus')}${esc(T('pin.addSub'))}</button></span>
+    </div>`;
+  return `<div class="fold" role="listitem"><div class="fold-in"><div class="pin-block">
+    <div class="pb-head">${window.UI.icon('pin')}<span class="pb-title">${esc(T(currentTab === 'work' ? 'pin.blockWork' : 'pin.blockPersonal'))}</span><span class="pin-cnt" title="${esc(T('pin.todayTitle'))}">${esc(T('pin.today', { a: done.length, b: items.length }))}</span></div>
+    ${[...open, ...done].map(one).join('')}
+  </div></div></div>`;
+}
 function rowHtml(t) {
   const timed = !!(snap && snap.timer && snap.timer.id === t.id); // focus timer (#10) running on this task
   if (currentTab === 'done') return doneRowHtml(t);
@@ -229,7 +251,10 @@ function renderList() {
   const all = taskRows();
   const rows = all.filter(t => matches(t, q));
   $('search-count').textContent = q ? `${rows.length} / ${all.length}` : '';
-  patchList(rows.length ? rows.map(t => ({ key: currentTab + ':' + t.id, html: rowHtml(t) })) : [{ key: 'empty', html: isDone ? `<p class="empty">${q ? T('win.search.none') : T('win.empty.done')}</p>` : emptyState(q) }]);
+  const entries = rows.map(t => ({ key: currentTab + ':' + t.id, html: rowHtml(t) }));
+  const pins = pinItems().filter(t => matches(t, q)); // T3-R: one 📌 block after the Now rows (the frozen order never moves it)
+  if (pins.length) { let at = 0; while (at < rows.length && rows[at].active) at++; entries.splice(at, 0, { key: currentTab + ':📌', html: pinBlockHtml(pins) }); }
+  patchList(entries.length ? entries : [{ key: 'empty', html: isDone ? `<p class="empty">${q ? T('win.search.none') : T('win.empty.done')}</p>` : emptyState(q) }]);
   markFresh();
   settleFocus(hadFocus);
   restRestore();
@@ -373,7 +398,7 @@ const T = (k, prm) => window.I18N.t(LANG, k, prm);
 function updateTabCounts() {
   if (!snap) return;
   // sections are keyed by their ENGLISH name ('Work' / 'Personal'), never the translated label (Arabic read 0 — fixed 2026-09-30)
-  const n = tag => { const s = snap.sections.find(x => x.name.toLowerCase() === tag); return s ? s.items.filter(t => !t.shadow).length : 0; }; // a shadow counts in its home tab only
+  const n = tag => { const s = snap.sections.find(x => x.name.toLowerCase() === tag); return s ? s.items.filter(t => !t.shadow && !t.pin).length : 0; }; // a shadow counts in its home tab only; a 📌 routine item is not one of your tasks (T3-R, like the island)
   // counts in mono; a broken source never reads as 0 — it reads "!"
   const label = (tag, name) => fileErr(tag) ? `${name}<span class="cnt bad" title="${T('win.tab.err')}">!</span>` : `${name}<span class="cnt">${n(tag)}</span>`;
   $('tab-work').innerHTML = label('work', T('win.tab.work'));
@@ -625,6 +650,51 @@ async function toggleNow(id, file, row) { // the ☆ tab and the * / s keys: the
 // the 📎 mark (owner 2026-10-09): the same folded list as the island; a second click closes it. The task's images and
 // its subtasks' images list there too (E2b) — the clip shows whenever attachments OR images exist.
 let attPop = null, imgPop = null;
+// + Sub on a 📌 item (owner 2026-11-29, T3): the note's other open tasks in a small menu under the button; a pick adds
+// the item there (a phase brings its steps) and opens that task so you see it landed
+let rMenu = null;
+function routineMenuClose() { if (rMenu) { rMenu.remove(); rMenu = null; } }
+function routineInto(btn, file, itemId) {
+  const was = rMenu && rMenu._btn === btn;
+  routineMenuClose();
+  if (was) return;
+  const sheet = document.querySelector('.list-sheet'), item = pinItems().find(t => t.id === itemId);
+  const targets = taskRows().filter(t => !t.shadow);
+  const m = document.createElement('div');
+  m.className = 'menu rsub-menu'; m.setAttribute('role', 'menu'); m._btn = btn; rMenu = m;
+  m.innerHTML = `<div class="rsub-h">${esc(T('pin.addSubTo', { t: plain(item ? item.title : '') }))}</div>` + (targets.length
+    ? targets.map(t => `<button role="menuitem" type="button" data-rto="${esc(t.id)}">${window.UI.taskIcon(t.icon)}${inline(t.title)}</button>`).join('')
+    : `<div class="rsub-none">${esc(T('pin.noTargets'))}</div>`);
+  sheet.appendChild(m);
+  const h = sheet.getBoundingClientRect(), b = btn.getBoundingClientRect(), rtl = getComputedStyle(sheet).direction === 'rtl';
+  m.style.top = (b.bottom - h.top + sheet.scrollTop + 4) + 'px';
+  if (rtl) m.style.left = Math.max(8, b.left - h.left) + 'px'; else m.style.right = Math.max(8, h.right - b.right) + 'px';
+  m.addEventListener('click', async e => {
+    const to = e.target.closest('[data-rto]');
+    if (!to) return;
+    routineMenuClose();
+    window.SFX.play('add');
+    const r = await window.api.routineAdd(file, itemId, to.dataset.rto);
+    if (r && r.ok) setOpen(to.dataset.rto, true);
+    await refresh();
+    flashRow(to.dataset.rto);
+  });
+  const first = m.querySelector('[data-rto]'); if (first) first.focus({ preventScroll: true });
+  m.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); routineMenuClose(); btn.focus({ preventScroll: true }); return; }
+    const items = [...m.querySelectorAll('[data-rto]')], i = items.indexOf(document.activeElement);
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+  });
+}
+document.addEventListener('pointerdown', e => { if (rMenu && !rMenu.contains(e.target) && !e.target.closest('[data-rsub]')) routineMenuClose(); }, true);
+// a task that just got something from the 📌: scrolled into view and lit for a moment (the View tab's light, R3)
+function flashRow(id) {
+  const r = [...document.querySelectorAll('#task-list .wrow[data-id]')].find(x => x.dataset.id === id);
+  if (!r) return;
+  r.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  r.classList.remove('viewed'); void r.offsetWidth; r.classList.add('viewed');
+  setTimeout(() => r.classList.remove('viewed'), 1900);
+}
 async function onListAction(e) {
   const clip = e.target.closest('[data-attclip]');
   if (clip) {
@@ -663,6 +733,22 @@ async function onListAction(e) {
   if (pr) { const row = pr.closest('.wrow'); await setPriority(row.dataset.file, row.dataset.id, PRIO_NEXT[pr.dataset.prio] || null); return; }
   const exp = e.target.closest('[data-exp]');
   if (exp) { toggleRow(exp.dataset.exp); return; }
+  const pit = e.target.closest('[data-pitem]'); // the 📌 block (T3-R)
+  if (pit) {
+    const file = pit.dataset.file, id = pit.dataset.pitem;
+    if (e.target.closest('[data-radd]')) { // → a real task in this note; the item stays pinned
+      window.SFX.play('add');
+      const r = await window.api.routineAdd(file, id, null);
+      await refresh();
+      if (r && r.ok && r.id) flashRow(r.id);
+      return;
+    }
+    if (e.target.closest('[data-rsub]')) { routineInto(e.target.closest('[data-rsub]'), file, id); return; } // → into another task
+    if (e.target.closest('[data-redit]')) { window.Panels.edit(file, id); return; } // its editor (owner 2026-11-29: a visible Edit)
+    if (e.target.closest('[data-rtick]')) { window.SFX.play(pit.classList.contains('done') ? 'starOff' : 'tick'); await window.api.routineTick(file, id); await refresh(); return; }
+    window.Panels.edit(file, id); // the item itself: its editor (rename, steps, priority, Unpin)
+    return;
+  }
   // subtask: its [ ] bracket ticks; the text opens the task's editor (owner 2026-09-28: the window is for editing)
   const sub = e.target.closest('[data-sub]');
   if (sub) {
@@ -755,10 +841,14 @@ const ownPlan = el => {
 };
 // a TASK dragged over another task (owner 2026-10-29, Item 2 pick A): the top ~35 % of the row = reorder above it (the
 // line, as before); the rest = INTO it — it becomes a subtask there, after a quick confirm. Not into a linked row (shadow).
+// An OPEN row measures on its title line only (owner 2026-11-28, T6 pick B): 35 % of the whole tall row covered the
+// title, so aiming at an expanded task never gave INTO. Over its subtasks = no place (null → the drop does nothing).
 const taskZone = (row, y) => {
   if (!row) return null;
-  const r = row.getBoundingClientRect();
-  return row.hasAttribute('data-shadow') || y - r.top < r.height * 0.35 ? 'drop-above' : 'drop-into';
+  const r = row.getBoundingClientRect(), tl = row.classList.contains('open') && row.querySelector('.wtitle');
+  const bottom = tl ? tl.getBoundingClientRect().bottom + 6 : r.bottom;
+  if (y > bottom) return null;
+  return row.hasAttribute('data-shadow') || y - r.top < (bottom - r.top) * 0.35 ? 'drop-above' : 'drop-into';
 };
 // a task let go in the small gap between rows lands above the next row down, not at the list's end
 const rowNear = (el, y) => (el && el.closest('#task-list .wrow')) || (el && el.closest('#task-list') ? [...document.querySelectorAll('#task-list .wrow[data-id]')].find(r => r.getBoundingClientRect().bottom > y) || null : null);
@@ -766,8 +856,9 @@ function dragOver(el, y) { // el = what is under the pointer (the ghost never is
   const own = ownPlan(el), plan = own && window.UI.subDropPlan(own.rows, own.sr, y, dragSub);
   subMark = window.UI.paintSubMark(subMark, plan && plan.mark);
   const over = dragSub ? (own ? null : el && el.closest('#task-list .wrow')) : rowNear(el, y);
-  const target = dragSub ? (own ? null : phaseTarget(el) || subTarget(over)) : over && over.dataset.id !== dragId ? over : null;
+  let target = dragSub ? (own ? null : phaseTarget(el) || subTarget(over)) : over && over.dataset.id !== dragId ? over : null;
   const zone = dragSub ? 'drop-into' : taskZone(target, y);
+  if (!zone) target = null; // over an open task's subtasks: no line, no light (T6)
   if (target === lastOver && (!target || target.classList.contains(zone))) return; // moves fire constantly — touch the DOM only on a change
   if (lastOver) { lastOver.classList.remove('drop-above', 'drop-into'); delete lastOver.dataset.intoLabel; }
   if (target) { target.classList.add(zone); if (!dragSub && zone === 'drop-into') target.dataset.intoLabel = T('dr.label'); }
@@ -803,7 +894,9 @@ async function dragDrop(el, y) {
   const over = rowNear(el, y), inList = el && el.closest('#task-list');
   if (!dragId || !inList) { dragId = null; return; } // dropped outside the list: nothing moves
   if (over && over.hasAttribute('data-shadow')) { dragId = null; return; } // a linked task from the other note: not a place in this one
-  if (over && over.dataset.id !== dragId && taskZone(over, y) === 'drop-into') { const id = dragId; dragId = null; confirmInto(id, over); return; }
+  const zone = over && over.dataset.id !== dragId ? taskZone(over, y) : 'self';
+  if (!zone) { dragId = null; return; } // let go over an open task's subtasks: nothing moves (T6)
+  if (zone === 'drop-into') { const id = dragId; dragId = null; confirmInto(id, over); return; }
   if (over && over.dataset.id === dragId) { dragId = null; return; } // back on itself
   const beforeId = over ? over.dataset.id : null; // the list's empty end = move to end
   window.SFX.play('tick');
@@ -1016,7 +1109,14 @@ $('btn-add').addEventListener('click', async () => {
 });
 
 // ---- tabs ----
-function showTab(tab) {
+// Shared axis (owner 2026-11-28, T7, demo design-demos/tab-switch.html; was a paper-only rotateY "page turn" where the text
+// squeezed while the paper stood still): the old list steps 12 px out toward the tab you left, the new one steps in from
+// the tab you picked. Every theme; mirrored in RTL; none under reduced motion. Only a tab CLICK animates (moved = true) —
+// View / Move / startup render at once, so a caller that touches the rows right after showTab still finds them.
+const TAB_ORDER = ['work', 'personal', 'done'];
+let tabSwap = 0;
+function showTab(tab, moved) {
+  const prev = currentTab, wasList = !$('view-tasks').hidden;
   if (tab === 'work' || tab === 'personal') { lastNoteTab = tab; doneFilter = null; } // Done opens on the note you came from
   currentTab = tab;
   localStorage.setItem('ti-tab', tab); // remember where you left off
@@ -1024,14 +1124,18 @@ function showTab(tab) {
   $('tab-' + tab).classList.add('active');
   moveTabCursor(true);
   $('view-tasks').hidden = false; $('view-settings').hidden = true;
-  renderList();
-  // a notebook theme turns the page (owner 2026-10-09); reduced motion = no turn
-  if (window.UI.PAPER.includes(document.documentElement.dataset.bg) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const l = $('task-list'); l.classList.add('page-turn');
-    l.animate([{ transform: 'perspective(1200px) rotateY(55deg)', opacity: 0.25 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(.2,.8,.25,1)' }).finished.then(() => l.classList.remove('page-turn'), () => {});
-  }
+  const l = $('task-list'), a = TAB_ORDER.indexOf(prev), b = TAB_ORDER.indexOf(tab), my = ++tabSwap;
+  l.getAnimations().forEach(x => x.cancel()); // a fast second click: the running swap stops where it is
+  if (!moved || !wasList || a === b || matchMedia('(prefers-reduced-motion: reduce)').matches) { renderList(); return; }
+  const d = (b > a ? 1 : -1) * (document.documentElement.dir === 'rtl' ? -1 : 1);
+  l.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-12 * d}px)`, opacity: 0 }], { duration: 90, easing: 'cubic-bezier(.55,0,1,.45)', fill: 'forwards' }).finished.then(() => {
+    if (my !== tabSwap) return; // another switch took over
+    renderList();
+    l.getAnimations().forEach(x => x.cancel());
+    l.animate([{ transform: `translateX(${12 * d}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.23,1,.32,1)' });
+  }, () => {});
 }
-for (const tab of ['work', 'personal', 'done']) $('tab-' + tab).addEventListener('click', () => showTab(tab));
+for (const tab of ['work', 'personal', 'done']) $('tab-' + tab).addEventListener('click', () => showTab(tab, true));
 { // restore last tab (or the one the island asked for)
   const asked = new URLSearchParams(location.search).get('tab');
   const saved = localStorage.getItem('ti-tab');

@@ -1,5 +1,5 @@
 'use strict';
-let snap = null, expanded = false, pinned = false;
+let snap = null, expanded = false, pinned = false, belowLeft = 0; // belowLeft: tasks not listed yet (the T3 bottom hint)
 // few first, more on scroll (owner 2026-09-28, round 2 — the "N more" pill is gone): every appearance lists ISLAND_FEW
 // tasks; scrolling down (wheel, or ↓ past the last row) loads up to ISLAND_CAP; past that, one line to the tasks window.
 const ISLAND_FEW = 5, ISLAND_CAP = 10;
@@ -29,7 +29,7 @@ const subBang = s => s.p ? `<span class="bang sbang ${bangCls(s.p)}">${esc(s.p)}
 let sdOpen = new Set(); // open folds, by "file:id|more" / "…|done" (see the fold handlers below)
 const OPEN_SHOW = 3; // owner 2026-10-06: 3 open subtasks show, the rest fold
 function subsHtml(subs, attrs = '', key = '') {
-  const one = (s, i) => `<div class="sub${s.done ? ' done' : ''}${s.ph ? ' ph' : ''}${s.under && !s.done ? ' substep' : ''}" style="--i:${Math.min(i, 6)}" data-sub="${esc(s.t)}"${attrs}><span class="sb">${s.done ? '[x]' : '[ ]'}</span>${subBang(s)}<span class="st">${window.UI.taskIcon(s.i)}${inline(s.t)}${window.UI.subNotesHtml(s)}</span>${window.UI.subImgHtml(s)}${window.UI.subCopyHtml()}</div>`;
+  const one = (s, i) => `<div class="sub${s.done ? ' done' : ''}${s.ph ? ' ph' : ''}${s.under && !s.done ? ' substep' : ''}" style="--i:${Math.min(i, 6)}" data-sub="${esc(s.t)}"${attrs}><span class="sb">${s.done ? '[x]' : '[ ]'}</span>${subBang(s)}<span class="st">${window.UI.taskIcon(s.i)}${inline(s.t)}${window.UI.subNotesHtml(s)}</span>${window.UI.subImgHtml(s)}${window.UI.subCopyHtml()}${s.ed ? `<button class="sedit" type="button" data-pedit="${esc(s.ed)}" title="${esc(T('pin.edit'))}" aria-label="${esc(T('pin.edit'))}: ${esc(plain(s.t))}">${window.UI.icon('pencil')}</button>` : ''}</div>`; // ed = a 📌 item's task id: its Edit (owner 2026-11-29)
   // open subtasks lead with the most important (owner 2026-09-29): !!! → !! → ! → none; ties keep note order (stable)
   // phases (owner 2026-10-29): an open step stays right under its phase; the units sort by their head, steps inside
   const byRank = arr => [...arr].sort((a, b) => (RANK_SUB[b.p] || 0) - (RANK_SUB[a.p] || 0));
@@ -277,7 +277,7 @@ function render() {
   sections = sections.map(s => ({ ...s, items: frozenOrder ? freezeSort(s.items) : islandSort(s.items) }));
   const flat = sections.flatMap(s => s.items);
   if (!frozenOrder) frozenOrder = new Map(flat.map((t, i) => [keyOf(t), i]));
-  const total = flat.length;
+  const total = flat.filter(t => !t.pin).length; // a 📌 routine is not one of your tasks (T3)
   const actives = flat.filter(t => t.active);
   const errs = hasErrors();
   document.body.classList.toggle('expanded', expanded);
@@ -309,6 +309,19 @@ function render() {
         ${subs}
       </div></div></div>`;
   };
+  // the 📌 block (owner 2026-11-29, T3-R pick B): a note's pinned tasks, under its Now card(s), above the rows — warm
+  // tint, compact. The items render through the Now card's subtask list (3 open + "N more", the done ones fold into
+  // "N done"); a tick goes out as toggle-subtask with parent "@pins:<file>" and main marks that task done TODAY. Every item
+  // done (or none pinned) = the island leaves the block out; the tasks window always shows it.
+  const pinBlock = (file, name, pins) => {
+    if (!pins.some(p => !p.pinDone)) return '';
+    const items = pins.map(p => ({ t: p.title, uid: p.uid, done: !!p.pinDone, p: p.priority, ph: false, under: null, n: [], im: [], i: p.icon, ed: p.id }));
+    const key = '@pins:' + file, d = items.filter(s => s.done).length;
+    return `<div class="fold"><div class="fold-in"><div class="pin-card" data-pinid="${key}" data-file="${file}">
+        <div class="pc-head">${window.UI.icon('pin', 'pc-pin')}<span class="pc-title">${esc(T(name === 'Work' ? 'pin.blockWork' : 'pin.blockPersonal'))}</span><span class="pc-cnt" title="${esc(T('pin.todayTitle'))}">${esc(T('pin.today', { a: d, b: items.length }))}</span></div>
+        <div class="ac-subs">${subsHtml(items, ` data-parent="${key}" data-file="${file}"`, key)}</div>
+      </div></div></div>`;
+  };
   const hint = actives.length ? '' : !total && !errs
     ? `<div class="hint">${focus ? (snap.workday ? T('isl.hint.emptyWork') : T('isl.hint.emptyPersonal')) : T('isl.hint.empty')}</div>`
     : total ? `<div class="hint">${esc(T('isl.hint.star')).replace(/\[ \]/g, '<span class="kbd">[ ]</span>')}</div>` : '';
@@ -316,22 +329,25 @@ function render() {
   // collapsed: ISLAND_FEW tasks in all; expanded (you scrolled): ISLAND_CAP, scrolling inside #body's cap
   let budget = expanded ? ISLAND_CAP : ISLAND_FEW, shown = 0, hinted = false;
   for (const sec of sections) {
-    const acts = sec.items.filter(t => t.active);
-    const items = sec.items.filter(t => !t.active).slice(0, budget);
+    const acts = sec.items.filter(t => t.active), pins = sec.items.filter(t => t.pin && !t.shadow);
+    const items = sec.items.filter(t => !t.active && !t.pin).slice(0, budget);
     budget -= items.length; shown += items.length;
-    if (!acts.length && !items.length && !focus) continue;
+    const block = pins.length ? pinBlock(pins[0].file, sec.name, pins) : '';
+    if (!acts.length && !block && !items.length && !focus) continue;
     html += secHtml(sec.name, focus);
     if (!hinted) { html += hint; hinted = true; }
-    html += acts.map(cardHtml).join('') + items.map(rowHtml).join('');
+    html += acts.map(cardHtml).join('') + block + items.map(rowHtml).join('');
   }
   if (!hinted) html += hint;
   // no button: a collapsed list with more behind it fades at its bottom edge (the hint), and scrolling loads the rest
-  const hiddenCount = flat.filter(t => !t.active).length - shown;
+  const hiddenCount = flat.filter(t => !t.active && !t.pin).length - shown;
+  belowLeft = hiddenCount; // the bottom hint counts these too (T3)
   $('body').classList.toggle('has-more', !expanded && hiddenCount > 0);
   if (expanded && hiddenCount > 0) html += `<div class="more-rest" data-open-tasks role="button">${esc(T('isl.expand.rest', { n: hiddenCount }))}${window.UI.icon('arrowUpRight')}</div>`;
   const scrollWas = $('body').scrollTop; // a re-render never moves the list (owner 2026-11-11)
-  $('body').innerHTML = html;
+  $('body').innerHTML = html + '<button type="button" class="below" id="below" hidden></button>'; // T3: the bottom hint, always last
   $('body').scrollTop = scrollWas;
+  paintBelow();
   const byUid = u => [...$('body').querySelectorAll('.row, .active-card')].find(n => (n.dataset.uid || n.dataset.id || n.dataset.card) === u);
   if (hoverRowUid) { // hover-unfold survives snapshot re-renders (re-applied to the same task)
     const again = byUid(hoverRowUid);
@@ -537,6 +553,48 @@ $('body').addEventListener('mouseout', e => {
   if (row === hoverRow) graceLater();
 });
 
+// "↓ N more below" (owner 2026-11-29, T3): the Now card(s) and the 📌 routine can push your tasks out of sight. A small
+// pill sticks to the island's bottom edge while any task is below it — rows past the visible part, plus the ones not
+// listed yet — and leaves once you reach the end. A click scrolls (and first lists the rest, like a wheel-down).
+function paintBelow() {
+  const body = $('body'), b = $('below');
+  if (!b) return;
+  const edge = body.getBoundingClientRect().bottom - 6;
+  const under = [...body.querySelectorAll('.row')].filter(r => r.getBoundingClientRect().top > edge - 8).length;
+  const n = under + (expanded ? 0 : belowLeft);
+  b.hidden = !n;
+  if (n) { b.textContent = T('isl.below', { n }); b.title = T('isl.belowTitle'); }
+  body.classList.toggle('below-on', !!n);
+}
+$('body').addEventListener('scroll', () => paintBelow(), { passive: true });
+// it acts on the PRESS (owner 2026-11-29: a click did nothing but squeeze the island — a re-render between press and
+// release loses the click); a real button, so the pill's gel squeeze leaves it alone
+document.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !e.target.closest('#below')) return;
+  e.preventDefault(); e.stopPropagation();
+  window.SFX.play('tick');
+  showMore();
+  const body = $('body');
+  requestAnimationFrame(() => body.scrollBy({ top: Math.max(80, body.clientHeight * 0.7), behavior: 'smooth' }));
+}, true);
+// the peek (owner 2026-11-29, T3): a TIMED pop that has tasks hidden under the Now card(s) / the 📌 routine scrolls down
+// to the end of them, rests, and glides back to the top — so you remember there is more. Never on a summon you asked
+// for; never when everything already shows; a pointer on the island cancels the way back (you are reading).
+let peekT = null;
+function peekBelow() {
+  clearTimeout(peekT);
+  const body = $('body');
+  const lead = [...body.querySelectorAll('.active-card, .pin-card')].pop();
+  if (!lead || !body.querySelector('.row') || body.scrollHeight <= body.clientHeight + 4) return;
+  const bb = body.getBoundingClientRect(), lb = lead.getBoundingClientRect();
+  // to the END of the Now card(s) + the 📌: their last line rises near the top, the tasks under them fill the view
+  const to = Math.min(body.scrollHeight - body.clientHeight, lb.bottom - bb.top + body.scrollTop - 40);
+  if (to < 24) return; // nothing worth a peek
+  peekT = setTimeout(() => {
+    body.scrollTo({ top: to, behavior: 'smooth' });
+    peekT = setTimeout(() => { if (!islandHovered) body.scrollTo({ top: 0, behavior: 'smooth' }); }, 1400);
+  }, 700);
+}
 // scroll = more: the collapsed list is short enough not to scroll, so a wheel-down on it is the ask
 function showMore() {
   if (expanded || !$('body').classList.contains('has-more')) return false;
@@ -624,6 +682,8 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-peek]')) { flipPeek(); return; }
   if (e.target.closest('[data-open-tasks]')) { window.SFX.play('tick'); window.api.openWindow(); retract(); return; }
   if (e.target.closest('[data-open-settings]')) { window.api.openWindow('settings'); return; }
+  const ped = e.target.closest('[data-pedit]'); // a 📌 item's Edit (owner 2026-11-29): its editor in the tasks window
+  if (ped) { e.stopPropagation(); window.SFX.play('tick'); editFromIsland(ped.closest('[data-file]').dataset.file, ped.dataset.pedit); return; }
   const sub = e.target.closest('[data-sub]');
   if (sub) { // tick a subtask — works in hover-unfold rows AND in Now cards
     e.stopPropagation();
@@ -633,7 +693,7 @@ document.addEventListener('click', e => {
     const parent = row ? row.dataset.id : sub.dataset.parent;
     // a one-off session: every subtask tick gets its own Undo. The row glides to its new place — a done one into the
     // task's folded "N done" (R8, owner 2026-10-30); the snapshot the write pushes waits (animating) and lands in flush()
-    const host = () => document.querySelector(`.row[data-id="${CSS.escape(parent)}"], [data-card="${CSS.escape(parent)}"]`);
+    const host = () => document.querySelector(`.row[data-id="${CSS.escape(parent)}"], [data-card="${CSS.escape(parent)}"], [data-pinid="${CSS.escape(parent)}"]`);
     window.UI.glideTick(document.body, sub, async () => {
       animating++;
       try { await window.api.toggleSubtask(file, parent, sub.dataset.sub, 'isl' + Date.now()); await new Promise(r => setTimeout(r, 30)); }
@@ -734,6 +794,8 @@ window.api.onShown(info => {
   const pill = $('pill');
   pill.getAnimations().forEach(a => a.cancel());
   gelDrop(pill);
+  clearTimeout(peekT);
+  if (info.auto) peekBelow(); // T3: a timed pop peeks at what sits below
 });
 
 // ---- glass over a drawn theme ----

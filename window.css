@@ -302,7 +302,7 @@ body.pdrag, body.pdrag * { cursor: grabbing !important; user-select: none; }
    top half, a light rim inside, a specular top line, a bounce line at the bottom, inner shade = thickness, a hairline
    (--ctl-line) and a soft drop that lift it off the panel. Hover = a little more fill. Two sizes (32 / 26 px), one radius.
    The press is tokens.css' G4 settle-in (scale .97). THE selected piece (chips, track lenses) lives in tokens.css. */
-.btn-soft, .chip, .recorder, .addsub button {
+.btn-soft, .chip, .recorder, .addsub button:not(.etab, .rsugg, .rp-i, .rp-more) {
   --c: var(--ctl);
   color: var(--ink); border: 0; cursor: pointer; font-family: inherit;
   background: var(--sheen), var(--c);
@@ -311,7 +311,7 @@ body.pdrag, body.pdrag * { cursor: grabbing !important; user-select: none; }
     0 0 0 1px var(--ctl-line), 0 1px 1px var(--drop), 0 4px 10px -6px var(--drop);
   transition: background var(--d-1) ease, box-shadow var(--d-1) ease, color var(--d-1) ease, filter var(--d-1) ease, transform var(--d-gel) var(--ease-gel);
 }
-.btn-soft:hover, .chip:hover, .recorder:hover, .addsub button:hover { --c: var(--ctl-hover); }
+.btn-soft:hover, .chip:hover, .recorder:hover, .addsub button:not(.etab, .rsugg, .rp-i, .rp-more):hover { --c: var(--ctl-hover); }
 /* quiet = icon/text actions inside bars and rows: no glass at rest, the same clear piece appears on hover */
 .hdr-btn, .wtrash, .search-clear, .btn-text, .undo-btn, .st-keys {
   display: inline-flex; align-items: center; justify-content: center;
@@ -350,13 +350,13 @@ button:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
 
 /* ---- fields: recessed glass (they sit INTO the surface) ---- */
 #search, #sh-search, #set-q, .new-task textarea, .settings-card input[type=text],
-.settings-card select, .addsub input, .addsub textarea, #ed-title, input.dtime {
+.settings-card select, .addsub input:not(.rp-q), .addsub textarea, #ed-title, input.dtime {
   color: var(--ink); border: 0; border-radius: var(--r-2); font-family: inherit; font-size: var(--fs-3);
   background: var(--field); caret-color: var(--accent);
   box-shadow: inset 0 1px 3px var(--inner-shade), inset 0 0 0 1px var(--rule), inset 0 -1px 0 var(--spec-bounce), 0 0 0 0 var(--accent-soft);
   transition: box-shadow 200ms var(--ease-out), background 200ms ease; /* critically damped: focus never bounces */
 }
-#search:focus, #sh-search:focus, #set-q:focus, .new-task textarea:focus, .settings-card input:focus, .settings-card select:focus, .addsub input:focus, .addsub textarea:focus, #ed-title:focus, input.dtime:focus {
+#search:focus, #sh-search:focus, #set-q:focus, .new-task textarea:focus, .settings-card input:focus, .settings-card select:focus, .addsub input:not(.rp-q):focus, .addsub textarea:focus, #ed-title:focus, input.dtime:focus {
   outline: none; background: color-mix(in srgb, var(--field) 55%, rgba(var(--sheet-rgb), 0.45));
   box-shadow: inset 0 1px 3px var(--inner-shade), inset 0 0 0 1.5px var(--accent), inset 0 -1px 0 var(--spec-bounce), 0 0 0 3px var(--accent-soft);
 }
@@ -574,10 +574,10 @@ kbd {
 .subs-list li.done { opacity: 0.42; } /* the editor: the same fade as the list (owner 2026-10-29, pick C) */
 .subs-list li.done .st { text-decoration: line-through; text-decoration-thickness: 1px; }
 .addsub { display: flex; gap: var(--s-2); }
-.addsub input { flex: 1; height: 32px; padding: 0 12px; }
+.addsub input:not(.rp-q) { flex: 1; height: 32px; padding: 0 12px; }
 /* N2 (owner 2026-11-08): the subtask fields take several lines — one line reads exactly like the old input */
 .addsub textarea { flex: 1; display: block; resize: none; overflow-y: auto; min-height: 32px; padding: 6px 12px; line-height: 20px; }
-.addsub button { height: 32px; padding: 0 14px; border-radius: var(--r-2); font-size: var(--fs-3); font-weight: 650; }
+.addsub button:not(.etab, .rsugg, .rp-i, .rp-more) { height: 32px; padding: 0 14px; border-radius: var(--r-2); font-size: var(--fs-3); font-weight: 650; }
 
 
 /* ---- G3 liquid glass: ONLY floating layers (content really scrolls under them, so the blur means something) ---- */
@@ -658,8 +658,8 @@ header .upd { margin-inline-start: var(--s-3); }
 .bgsw[data-bg="lagoon"] { --c0: var(--bg-lagoon-0); --c1: var(--bg-lagoon-1); --c2: var(--bg-lagoon-3); --c3: var(--bg-lagoon-2); }
 .bgsw[data-bg="bloom"] { --c0: var(--bg-bloom-0); --c1: var(--bg-bloom-3); --c2: var(--bg-bloom-1); --c3: var(--bg-bloom-2); }
 .bgsw[data-bg="dune"] { --c0: var(--bg-dune-0); --c1: var(--bg-dune-4); --c2: var(--bg-dune-1); --c3: var(--bg-dune-2); }
-.bgsw[data-bg="dot"] { background: radial-gradient(circle, var(--pp-dot-dot) 1.1px, transparent 1.5px) 0 0 / 7px 7px, var(--pp-dot-paper); }
-.bgsw[data-bg="kraft"] { background: radial-gradient(circle at 30% 40%, var(--pp-kraft-dot) 0 1px, transparent 1.4px) 0 0 / 9px 8px, var(--pp-kraft-paper); }
+.bgsw[data-bg="dot"] { background: radial-gradient(circle, var(--pp-dot-fleck) 1.1px, transparent 1.5px) 0 0 / 7px 7px, var(--pp-dot-paper); }
+.bgsw[data-bg="kraft"] { background: radial-gradient(circle at 30% 40%, var(--pp-kraft-fleck) 0 1px, transparent 1.4px) 0 0 / 9px 8px, var(--pp-kraft-paper); }
 .bgsw:hover { transform: scale(1.06); }
 .bgsw.sel { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
 .bgsw:focus-visible { outline: 2px solid var(--ink); outline-offset: 5px; }
@@ -688,8 +688,8 @@ header .upd { margin-inline-start: var(--s-3); }
 .tt-pv[data-pv="dune"] { background: radial-gradient(60% 80% at 18% 25%, var(--bg-dune-1), transparent 70%), radial-gradient(60% 80% at 82% 35%, var(--bg-dune-2), transparent 70%), radial-gradient(70% 90% at 50% 110%, var(--bg-dune-3), transparent 70%), var(--bg-dune-0); }
 .tt-pv[data-pv="kraft"] { background-color: var(--pp-kraft-paper); color: var(--pp-kraft-ink); }
 .tt-pv[data-pv="dot"] { background-color: var(--pp-dot-paper); color: var(--pp-dot-ink); }
-.tt-pv[data-pattern="fibers"] { background-image: radial-gradient(circle at 20% 30%, var(--pp-kraft-dot) 0 1px, transparent 1.5px), radial-gradient(circle at 70% 60%, var(--pp-kraft-dot) 0 1px, transparent 1.5px); background-size: 23px 19px, 31px 27px; }
-.tt-pv[data-pattern="dots"] { background-image: radial-gradient(circle, var(--pp-dot-dot) 1.15px, transparent 1.6px); background-size: 14px 14px; }
+.tt-pv[data-pattern="fibers"] { background-image: radial-gradient(circle at 20% 30%, var(--pp-kraft-fleck) 0 1px, transparent 1.5px), radial-gradient(circle at 70% 60%, var(--pp-kraft-fleck) 0 1px, transparent 1.5px); background-size: 23px 19px, 31px 27px; }
+.tt-pv[data-pattern="dots"] { background-image: radial-gradient(circle, var(--pp-dot-fleck) 1.15px, transparent 1.6px); background-size: 14px 14px; }
 .tt-pv[data-hand="architects"] .tt-aa { font-family: 'Architects Daughter', cursive; font-weight: 400; -webkit-text-stroke: 0.2px currentColor; }
 .tt-pv[data-hand="shantell"] .tt-aa { font-family: 'Shantell Sans', cursive; font-weight: 350; }
 .tt-pv:is([data-pv="kraft"], [data-pv="dot"]) .tt-ab { font-family: 'Marhey', sans-serif; font-weight: 300; }
@@ -800,6 +800,11 @@ body.side-open .side-scrim { opacity: 1; visibility: visible; transition: opacit
 .field-row { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: var(--s-5, 24px); }
 .field-row > .field { min-width: 0; }
 #ed-form .addsub { position: sticky; bottom: calc(-1 * var(--s-4)); z-index: 2; padding-block: 8px var(--s-4); margin-bottom: calc(-1 * var(--s-4)); background: var(--card); box-shadow: 0 -1px 0 var(--rule-soft); }
+/* T1 (owner 2026-11-28): the new-subtask field's Priority · Phase · Icon tabs sit right ABOVE the add row, inline-start,
+   while the field has focus; the .etab look, laid out in a row instead of placed one by one */
+#ed-form .add-tabs { position: absolute; bottom: calc(100% - 4px); inset-inline-start: 6px; display: flex; gap: 4px; pointer-events: none; }
+#ed-form .add-tabs .etab { position: relative; }
+#ed-form .add-tabs .etab::after { inset: -3px -2px -2px; } /* fully ABOVE the field (owner 2026-11-29: "I need to see what I write"): the skirt never reaches into it */
 /* owner 2026-10-17: the add row sits at the bottom even with few subtasks */
 #side-edit .side-scroll { display: flex; flex-direction: column; }
 #ed-form { flex: 1 0 auto; display: flex; flex-direction: column; }
@@ -1095,14 +1100,14 @@ button.sh-sec:hover { color: var(--ink); }
 
 /* notebook themes (owner 2026-10-09): the window is the page — dots / kraft flecks under everything, no glass scene */
 :root[data-bg="dot"] body, :root[data-bg="kraft"] body { background-color: var(--paper); background-image: var(--pattern); background-size: var(--pattern-size); }
-#task-list.page-turn { transform-origin: left center; } [dir="rtl"] #task-list.page-turn { transform-origin: right center; }
+
 
 /* ==== Material: Frosted (owner 2026-10-10; tokens.css zeroes the liquid light, these rules give Apple's flat shapes) ====
    The scene behind the window is blurred hard and saturation-boosted once (a static layer, so no per-frame cost), which
    is what macOS vibrancy shows behind a window. Push buttons = solid white + hairline + tiny drop; the default button =
    flat accent; quiet toolbar buttons = a plain grey fill on hover; fields = a hairline well with the macOS focus ring. */
 :root[data-material="frosted"] .ambient { inset: -90px; filter: blur(var(--f-blur)) saturate(var(--f-sat)); }
-:root[data-material="frosted"] :is(.btn-soft, .chip, .recorder, .addsub button) {
+:root[data-material="frosted"] :is(.btn-soft, .chip, .recorder, .addsub button:not(.etab, .rsugg, .rp-i, .rp-more)) {
   -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 0.5px var(--f-hair), 0 1px 1.5px var(--drop); }
 :root[data-material="frosted"] .sh-chip.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 :root[data-material="frosted"] .btn-accent { background: var(--accent);
@@ -1110,9 +1115,9 @@ button.sh-sec:hover { color: var(--ink); }
 :root[data-material="frosted"] .btn-accent:disabled { color: var(--ink); background: var(--ctl); box-shadow: 0 0 0 0.5px var(--f-hair); }
 :root[data-material="frosted"] :is(.hdr-btn, .wtrash, .search-clear, .btn-text, .undo-btn, .st-keys):is(:hover, [aria-expanded="true"]) {
   background: var(--f-track); box-shadow: none; }
-:root[data-material="frosted"] :is(#search, #sh-search, #set-q, .new-task textarea, .settings-card input[type=text], .settings-card select, .addsub input, .addsub textarea, #ed-title, input.dtime) {
+:root[data-material="frosted"] :is(#search, #sh-search, #set-q, .new-task textarea, .settings-card input[type=text], .settings-card select, .addsub input:not(.rp-q), .addsub textarea, #ed-title, input.dtime) {
   box-shadow: inset 0 0 0 0.5px var(--f-hair); }
-:root[data-material="frosted"] :is(#search, #sh-search, #set-q, .new-task textarea, .settings-card input, .settings-card select, .addsub input, .addsub textarea, #ed-title, input.dtime):focus {
+:root[data-material="frosted"] :is(#search, #sh-search, #set-q, .new-task textarea, .settings-card input, .settings-card select, .addsub input:not(.rp-q), .addsub textarea, #ed-title, input.dtime):focus {
   background: var(--field); box-shadow: inset 0 0 0 0.5px var(--f-hair), 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
 
 /* ---- the editor's Share this task view (owner 2026-11-22): the Share panel's choices for one task ---- */
@@ -1123,3 +1128,55 @@ button.sh-sec:hover { color: var(--ink); }
 #es-foot .es-acts { width: 100%; } /* pinned at the bottom like #ed-foot (owner 2026-11-22: "don't follow the content height") */
 .es-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); }
 .es-note { margin-inline-end: auto; font-size: var(--fs-1); color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- the 📌 block (owner 2026-11-29, T3-R pick B, warm tint, compact, no bar): every pinned task of the note = one item;
+   [ ] = done today; hover an item: Task · Sub (.racts) */
+.pin-block { margin-bottom: 6px; padding: 9px 12px 6px; border-radius: var(--r-3); background: var(--pin-soft); box-shadow: inset 0 0 0 1px var(--pin-border); }
+.pb-head { display: flex; align-items: center; gap: 8px; padding-bottom: 3px; }
+.pb-head .ic { width: 15px; height: 15px; color: var(--pin); flex: none; }
+.pb-title { font-weight: 650; }
+.pb-head .pin-cnt { margin-inline-start: auto; }
+.pb-item { display: flex; align-items: baseline; gap: 8px; padding: 2px 4px; margin: 0 -4px; border-radius: var(--r-1); cursor: pointer; font-size: calc(var(--fs-task) * 0.94); color: var(--ink); }
+.pb-item:hover { background: var(--hover); }
+.pb-tick { flex: none; border: 0; background: transparent; padding: 0 2px; cursor: pointer; font-family: var(--font-mono); font-size: var(--fs-2); font-weight: 700; color: var(--faint); border-radius: var(--r-1); }
+.pb-tick:hover { color: var(--pin); }
+.pb-item.done .pb-tick { color: var(--pin); }
+.pb-t { min-width: 0; }
+.pb-item.done .pb-t { color: var(--faint); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--faint) 60%, transparent); }
+.pb-n { flex: none; font-size: var(--fs-1); color: var(--faint); }
+.pb-item:hover .racts { opacity: 1; }
+.pin-cnt { font-size: var(--fs-1); font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.racts { margin-inline-start: auto; display: inline-flex; gap: 4px; opacity: 0; transition: opacity var(--d-1) ease; }
+.wsubrow:hover .racts, .racts:focus-within { opacity: 1; }
+.ract { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px; border: 0; border-radius: 11px; cursor: pointer;
+  background: color-mix(in srgb, var(--pin) 12%, transparent); color: var(--pin); font-family: inherit; font-size: var(--fs-1); font-weight: 650; }
+.ract:hover, .ract:focus-visible { background: color-mix(in srgb, var(--pin) 22%, transparent); }
+.ract .ic { width: 11px; height: 11px; stroke-width: 2.4; }
+.rsub-menu { bottom: auto; inset-inline-start: auto; min-width: 220px; max-width: 340px; max-height: 280px; overflow: auto; }
+.rsub-menu button { display: flex; align-items: center; gap: 6px; }
+.rsub-h, .rsub-none { font-size: var(--fs-1); color: var(--faint); padding: 4px 10px 6px; }
+
+/* ---- T2 (owner 2026-11-29): the add field's 📌 Routine tab (end of the tab line), its list and the typing suggestion */
+#ed-form .add-tabs { inset-inline-end: 6px; }
+#ed-form .add-tabs .add-sp { flex: 1; }
+#ed-form .add-tabs .etab-rout { color: var(--pin); }
+#ed-form .add-tabs .etab-rout.on-rout, #ed-form .add-tabs .etab-rout:hover { color: var(--ink); }
+.rpick { position: absolute; z-index: 9; bottom: calc(100% + 28px); inset-inline-end: 0; width: min(340px, 100%); display: flex; flex-direction: column;
+  background: var(--card); border: 1px solid var(--rule); border-radius: var(--r-3); box-shadow: var(--shadow); animation: menuIn var(--d-1) var(--ease-out) both; overflow: hidden; }
+.rpick .rp-q { margin: 8px; height: 30px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-2); background: var(--input); color: var(--ink); font: inherit; font-size: var(--fs-2); }
+.rpick .rp-list { max-height: 260px; overflow: auto; padding-bottom: 4px; }
+.rpick .rp-g { display: flex; align-items: center; gap: 5px; padding: 6px 12px 3px; font-size: var(--fs-1); font-weight: 650; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
+.rpick .rp-g .ic { width: 11px; height: 11px; color: var(--pin); }
+.rpick .rp-i, .rpick .rp-more { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-2); text-align: start; padding: 6px 12px; cursor: pointer; }
+.rpick .rp-i:hover, .rpick .rp-i:focus-visible, .rpick .rp-more:hover { background: var(--hover); }
+.rpick .rp-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rpick .rp-n { font-size: var(--fs-1); color: var(--faint); }
+.rpick .rp-i.had { color: var(--muted); } .rpick .rp-i.had .rp-n { color: var(--ok, var(--accent)); }
+.rpick .rp-more { color: var(--pin); font-weight: 650; font-size: var(--fs-1); }
+.rpick .rp-none, .rpick .rp-foot { padding: 6px 12px; font-size: var(--fs-1); color: var(--faint); }
+.rpick .rp-foot { border-top: 1px solid var(--rule); }
+.rsugg { position: absolute; z-index: 3; height: 24px; max-width: 55%; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; cursor: pointer;
+  border: 1px solid var(--pin-border); border-radius: var(--r-2); background: var(--pin-soft); color: var(--ink); font: inherit; font-size: var(--fs-1); animation: menuIn var(--d-1) var(--ease-out) both; }
+.rsugg .ic { width: 12px; height: 12px; color: var(--pin); flex: none; }
+.rsugg .rs-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rsugg kbd { font: 650 10px var(--font-mono); padding: 0 4px; border: 1px solid var(--rule); border-radius: 4px; color: var(--muted); background: var(--card); }

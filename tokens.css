@@ -597,7 +597,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
   --paper: var(--pp-dot-paper); --card: var(--pp-dot-card); --input: var(--pp-dot-card); --head: var(--pp-dot-paper); --pill-bg: var(--pp-dot-paper);
   --ink: var(--pp-dot-ink); --muted: var(--pp-dot-muted); --faint: var(--pp-dot-faint); --island-muted: var(--pp-dot-muted); --island-faint: var(--pp-dot-faint);
   --p3: var(--pp-dot-p3); --p2: var(--pp-dot-p2); --p1: var(--pp-dot-p1); --ok: var(--pp-dot-ok); --phase: var(--pp-dot-phase); --danger: var(--pp-dot-p3); --sheet-rgb: var(--pp-dot-sheet);
-  --pattern: radial-gradient(circle, var(--pp-dot-dot) 1.15px, transparent 1.6px); --pattern-size: 18px 18px;
+  --pattern: radial-gradient(circle, var(--pp-dot-fleck) 1.15px, transparent 1.6px); --pattern-size: 18px 18px;
 }
 :root[data-bg="kraft"] {
   --paper: var(--pp-kraft-paper); --card: var(--pp-kraft-card); --input: var(--pp-kraft-card); --head: var(--pp-kraft-paper); --pill-bg: var(--pp-kraft-paper);
@@ -607,7 +607,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent); --accent-border: color-mix(in srgb, var(--accent) 40%, transparent);
   --rule: color-mix(in srgb, var(--pp-kraft-ink) 22%, transparent); --rule-soft: color-mix(in srgb, var(--pp-kraft-ink) 12%, transparent);
   --hover: color-mix(in srgb, var(--pp-kraft-ink) 8%, transparent); --chip: color-mix(in srgb, var(--pp-kraft-ink) 9%, transparent);
-  --pattern: radial-gradient(circle at 20% 30%, var(--pp-kraft-dot) 0 1px, transparent 1.5px), radial-gradient(circle at 70% 60%, var(--pp-kraft-dot) 0 1px, transparent 1.5px), radial-gradient(circle at 40% 80%, var(--pp-kraft-dot) 0 .8px, transparent 1.3px);
+  --pattern: radial-gradient(circle at 20% 30%, var(--pp-kraft-fleck) 0 1px, transparent 1.5px), radial-gradient(circle at 70% 60%, var(--pp-kraft-fleck) 0 1px, transparent 1.5px), radial-gradient(circle at 40% 80%, var(--pp-kraft-fleck) 0 .8px, transparent 1.3px);
   --pattern-size: 23px 19px, 31px 27px, 17px 29px;
 }
 /* the Theme color on kraft: the same hue, inked darker (lighter in dark) so it still reads on brown paper */
@@ -617,7 +617,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
 :root[data-bg="kraft"][data-accent="graphite"] { --accent: var(--pp-kraft-acc-graphite); }
 /* the fleck colour patterns draw with; every pattern works on both papers (owner picks 2026-10-17: dot grid · kraft fibers ·
    ruled lines · plain cardstock); html[data-pattern] is set by UI.applyTheme, else the paper keeps its own */
-:root[data-bg="dot"] { --pp-fleck: var(--pp-dot-dot); } :root[data-bg="kraft"] { --pp-fleck: var(--pp-kraft-dot); }
+:root[data-bg="dot"] { --pp-fleck: var(--pp-dot-fleck); } :root[data-bg="kraft"] { --pp-fleck: var(--pp-kraft-fleck); }
 :root[data-bg][data-pattern="dots"] { --pattern: radial-gradient(circle, var(--pp-fleck) 1.15px, transparent 1.6px); --pattern-size: 18px 18px; }
 :root[data-bg][data-pattern="fibers"] { --pattern: radial-gradient(circle at 20% 30%, var(--pp-fleck) 0 1px, transparent 1.5px), radial-gradient(circle at 70% 60%, var(--pp-fleck) 0 1px, transparent 1.5px), radial-gradient(circle at 40% 80%, var(--pp-fleck) 0 .8px, transparent 1.3px); --pattern-size: 23px 19px, 31px 27px, 17px 29px; }
 :root[data-bg][data-pattern="lines"] { --pattern: linear-gradient(to bottom, transparent 27px, var(--pp-fleck) 27px, var(--pp-fleck) 28px); --pattern-size: 100% 28px; }
@@ -627,6 +627,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
   --pp-kraft-paper: var(--pp-kraft-paper-alt); --pp-kraft-card: var(--pp-kraft-card-alt); --pp-kraft-dot: var(--pp-kraft-dot-alt); --pp-kraft-sheet: var(--pp-kraft-sheet-alt); } }
 @media (prefers-color-scheme: dark) { :root[data-shade-d="alt"] { --pp-dot-paper: var(--pp-dot-paper-alt); --pp-dot-card: var(--pp-dot-card-alt); --pp-dot-dot: var(--pp-dot-dot-alt); --pp-dot-sheet: var(--pp-dot-sheet-alt);
   --pp-kraft-paper: var(--pp-kraft-paper-alt); --pp-kraft-card: var(--pp-kraft-card-alt); --pp-kraft-dot: var(--pp-kraft-dot-alt); --pp-kraft-sheet: var(--pp-kraft-sheet-alt); } }
+/* the pattern at 60 % strength (owner 2026-11-29, T7b): the fleck mixed with its paper. Declared on :root, so it resolves from the
+   FINAL --pp-*-dot / --pp-*-paper of that element — light, dark and both alt shades above feed it */
+:root { --pp-dot-fleck: color-mix(in srgb, var(--pp-dot-dot) 60%, var(--pp-dot-paper)); --pp-kraft-fleck: color-mix(in srgb, var(--pp-kraft-dot) 60%, var(--pp-kraft-paper)); }
 /* Gochi Hand reads heavy: a softer ink (owner 2026-10-17 "even lighter"), gated ≥ 4.5:1 */
 :root[data-bg="dot"][data-hand="gochi"] { --ink: var(--pp-dot-ink-soft); } :root[data-bg="kraft"][data-hand="gochi"] { --ink: var(--pp-kraft-ink-soft); }
 /* Frosted on notebook paper (owner 2026-10-10): no glass to blur, but the flat Apple controls apply. In light the white
@@ -634,3 +637,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
 @media (prefers-color-scheme: light) {
   :root[data-material="frosted"]:is([data-bg="dot"], [data-bg="kraft"]) { --ctl: var(--card); --ctl-hover: var(--card); --lq-top: var(--card); --lq-mid: var(--card); --lq-bot: var(--card); --field: var(--card); }
 }
+
+/* the 📌 routine's warm tint (owner 2026-11-29, T3 pick A, demo design-demos/pinned-task.html): amber = a fixed routine;
+   blue stays Now, a neutral grey = a rested row (T5) — three meanings, never mixed */
+:root { --pin: #a8670f; --pin-soft: rgba(212, 140, 40, 0.10); --pin-border: rgba(190, 120, 30, 0.34); }
+@media (prefers-color-scheme: dark) { :root { --pin: #f0b45a; --pin-soft: rgba(240, 180, 90, 0.10); --pin-border: rgba(240, 180, 90, 0.34); } }

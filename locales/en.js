@@ -206,6 +206,15 @@ const STRINGS_EN = {
   'ed.link': 'Share to {n} list',
   'ed.unlink': 'Stop sharing to {n} list',
   'ed.moveNote': 'Move to {n}',
+  'ed.pin': '📌 Pin as daily routine', 'ed.unpin': 'Unpin (a normal task again)', // the 📌 routine (T3)
+  'pin.today': '{a}/{b} today', 'pin.todayTitle': 'Ticks count for today only; tomorrow every item is back',
+  'pin.addTask': 'Task', 'pin.addTaskTitle': 'Add as a normal task (it stays here too)', 'pin.addSub': 'Sub', 'pin.addSubTitle': 'Add as a subtask of another task',
+  'pin.addSubTo': 'Add “{t}” under…', 'pin.noTargets': 'No other open task in this list',
+  'pin.routine': 'Routine', 'pin.routineTitle': 'Add from your 📌 routine', 'pin.search': 'Search the routine…', 'pin.more': '··· {n} more', 'pin.none': 'No routine yet: pin a task from its ⋯ menu', 'pin.noMatch': 'No match', 'pin.steps': '{n} steps', 'pin.added': '✓ added',
+  'pin.foot': 'Click = add · Shift+click = add and keep open · Esc = close', 'pin.suggTitle': 'Tab = add this routine item',
+  'pin.blockWork': 'Work routine', 'pin.blockPersonal': 'Personal routine', 'pin.tick': 'Done today (back tomorrow)',
+  'pin.edit': 'Edit', 'pin.editTitle': 'Edit this routine item (rename, priority, Unpin)',
+  'isl.below': '↓ {n} more below', 'isl.belowTitle': 'Scroll to see them',
   'link.mark': 'Shared to the {n} list — it lives in {h}',
   'ed.noTitle': 'a task needs a title',
 

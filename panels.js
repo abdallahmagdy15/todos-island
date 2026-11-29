@@ -99,6 +99,10 @@
     paintIcon(t.icon);
     paintAtt(t);
     paintNoteMenu(t, s.settings && s.settings.mode);
+    paintPin(t);
+    routines = s.sections.flatMap(x => x.items).filter(x => x.pin && !x.shadow && x.id !== ID); // T2 / T3-R: every pinned task is an item the 📌 Routine list offers
+    curSubTitles = new Set(t.subs.map(x => x.t));
+    paintAddTabs();
     if (subEditing) return; // a subtask being renamed keeps its field — the list refreshes once it commits
     // a subtask (owner 2026-09-28): its [ ] ticks it; its TEXT is editable (click → a field; Enter / leaving saves, Esc cancels)
     subIcons = Object.fromEntries(t.subs.filter(x => x.i).map(x => [x.t, x.i]));
@@ -120,7 +124,7 @@
       || `<li class="none-yet">${esc(T('ed.sub.none'))}</li>`;
     stepRender = false;
     const sf = document.querySelector('#ed-subs .step-in');
-    if (sf) { sf.value = keepVal; window.UI.multiField(sf, { onEnter: () => addStep(sf, true) }); if (keepFocus || stepFocus) sf.focus({ preventScroll: true }); }
+    if (sf) { sf.value = keepVal; window.UI.multiField(sf, { onEnter: () => addStep(sf, true), maxLines: 6 }); if (keepFocus || stepFocus) sf.focus({ preventScroll: true }); }
     stepFocus = false;
     // the row tabs (M3): after a re-render they re-attach to the same subtask while the pointer (or a focused tab)
     // never left it, so Priority can be clicked again right away; Delete and + Step hid them already
@@ -907,7 +911,125 @@
     const res = await window.api.exportMd(window.ShareText.taskText(t, 'md', { withSubs: o.subs, withPrio: o.prio, withDates: o.dates, imgDir: o.imgs ? '{{images}}' : null }));
     if (res && res.ok) { window.SFX.play('tick'); $('es-note').textContent = T('sh.savedFile', { f: res.path.split(/[\\/]/).pop() }); $('es-note').title = res.path; }
   });
-  const edSubField = window.UI.multiField($('ed-sub'), { onEnter: () => $('ed-addsub').click() }); // N2: Enter adds, Shift+Enter a description line
+  const edSubField = window.UI.multiField($('ed-sub'), { onEnter: () => $('ed-addsub').click(), maxLines: 6 }); // N2: Enter adds, Shift+Enter a description line; grows to 6 lines (owner 2026-11-28, T1)
+  // ---- the new-subtask field's tabs (owner 2026-11-28, T1 pick B, demo design-demos/subtask-add-options.html): the row
+  // tabs' look (.etab) for Priority · Phase · Icon, risen over the field's top edge while you type in it. They set what the
+  // NEXT Add creates, then reset. Pressing a tab never takes the field's focus.
+  const addOpt = { p: '', ph: false, icon: null };
+  const addTabs = document.createElement('div'); addTabs.className = 'add-tabs';
+  const addMk = cls => { const b = document.createElement('button'); b.type = 'button'; b.className = 'etab ' + cls; b.tabIndex = -1; addTabs.appendChild(b); return b; };
+  const addBPrio = addMk('etab-prio'), addBPh = addMk('etab-ph'), addBIco = addMk('etab-ico');
+  addTabs.appendChild(Object.assign(document.createElement('span'), { className: 'add-sp' })); // the 📌 Routine tab sits at the END of the line (owner 2026-11-29, T2)
+  const addBRout = addMk('etab-rout');
+  addBRout.innerHTML = window.UI.icon('pin') + '<span class="etab-t"></span>';
+  let routines = [], curSubTitles = new Set();
+  addBPrio.innerHTML = '<span class="etab-t"></span><span class="etab-b"></span>';
+  addBPh.innerHTML = '<span class="etab-t"></span>';
+  addBIco.innerHTML = '<span class="icw"></span><span class="etab-t"></span>';
+  $('ed-addsub-row').appendChild(addTabs);
+  let addIcoOpen = false;
+  function paintAddTabs() {
+    addBPrio.querySelector('.etab-t').textContent = T('ed.sub.tabPrio'); addBPrio.title = T('ed.sub.prio');
+    const b = addBPrio.querySelector('.etab-b'); b.textContent = addOpt.p; b.className = 'etab-b' + (addOpt.p ? ' ' + bangCls(addOpt.p) : '');
+    addBPh.querySelector('.etab-t').textContent = T('ed.sub.phase'); addBPh.classList.toggle('on-ph', addOpt.ph);
+    addBPh.setAttribute('aria-pressed', String(addOpt.ph)); addBPh.title = T(addOpt.ph ? 'ed.sub.phaseOff' : 'ed.sub.phaseOn');
+    addBIco.querySelector('.icw').innerHTML = window.UI.taskIcon(addOpt.icon) || window.UI.icon('iconAdd');
+    addBIco.querySelector('.etab-t').textContent = T('ed.sub.tabIcon'); addBIco.title = T('ti.pick');
+    addBRout.querySelector('.etab-t').textContent = T('pin.routine'); addBRout.title = T('pin.routineTitle');
+    addBRout.hidden = !routines.length;
+  }
+  const addTabsOn = on => [addBPrio, addBPh, addBIco, addBRout].forEach(x => x.classList.toggle('on', on));
+  function addReset() { addOpt.p = ''; addOpt.ph = false; addOpt.icon = null; paintAddTabs(); }
+  addTabs.addEventListener('mousedown', e => e.preventDefault()); // the field keeps its focus (and the tabs stay up)
+  addBPrio.addEventListener('click', () => { addOpt.p = { '': '!', '!': '!!', '!!': '!!!', '!!!': '' }[addOpt.p]; window.SFX.play('tick'); paintAddTabs(); });
+  addBPh.addEventListener('click', () => { addOpt.ph = !addOpt.ph; window.SFX.play('tick'); paintAddTabs(); });
+  // ---- the 📌 Routine list (owner 2026-11-29, T2 pick B): search · one group per routine · 4 items a group, then
+  // "··· N more" (a search shows every match) · an item with steps shows how many. Click = add it to THIS task (a phase
+  // brings its steps); Shift+click keeps the list open; Esc closes. One editor session = one Undo, like any subtask add.
+  const R_CAP = 4;
+  let rPick = null, rMore = false;
+  function rPickClose() { if (rPick) { rPick.remove(); rPick = null; addBRout.classList.remove('on-rout'); } }
+  async function routineTake(itemFile, itemId, keep) {
+    await saveNow();
+    window.SFX.play('add');
+    await window.api.routineAdd(itemFile, itemId, ID, session, FILE); // a pinned task with subtasks lands as a phase with them as steps
+    sugg.hidden = true;
+    await load(false);
+    if (keep && rPick) paintRPick(); else { rPickClose(); $('ed-sub').focus({ preventScroll: true }); }
+  }
+  function paintRPick() {
+    const q = rPick.querySelector('input').value.trim().toLowerCase();
+    const list = rPick.querySelector('.rp-list');
+    list.innerHTML = ['work', 'personal'].map(f => { // one group per note: its pinned tasks
+      const all = routines.filter(p => p.file === f && (!q || p.title.toLowerCase().includes(q)));
+      if (!all.length) return '';
+      const shown = q || rMore ? all : all.slice(0, R_CAP), hid = all.length - shown.length;
+      return `<div class="rp-g">${window.UI.icon('pin')}${esc(T(f === 'work' ? 'pin.blockWork' : 'pin.blockPersonal'))}</div>` + shown.map(p => { const n = p.subs.length, had = curSubTitles.has(p.title);
+        return `<button type="button" class="rp-i${had ? ' had' : ''}" data-rpf="${p.file}" data-rpid="${esc(p.id)}">${p.priority ? `<span class="bang ${bangCls(p.priority)}">${esc(p.priority)}</span>` : ''}<span class="rp-t">${window.UI.taskIcon(p.icon)}${inline(p.title)}</span><span class="rp-n">${esc(had ? T('pin.added') : n ? T('pin.steps', { n }) : '')}</span></button>`; }).join('')
+        + (hid ? `<button type="button" class="rp-more" data-rpmore>${esc(T('pin.more', { n: hid }))}</button>` : '');
+    }).join('') || `<div class="rp-none">${esc(T(routines.length ? 'pin.noMatch' : 'pin.none'))}</div>`;
+  }
+  addBRout.addEventListener('click', () => {
+    if (rPick) { rPickClose(); $('ed-sub').focus({ preventScroll: true }); return; }
+    window.SFX.play('tick'); rMore = false;
+    rPick = document.createElement('div'); rPick.className = 'rpick'; rPick.setAttribute('role', 'dialog'); rPick.setAttribute('aria-label', T('pin.routineTitle'));
+    rPick.innerHTML = `<input type="text" class="rp-q" spellcheck="false" autocomplete="off" placeholder="${esc(T('pin.search'))}"><div class="rp-list"></div><div class="rp-foot">${esc(T('pin.foot'))}</div>`;
+    $('ed-addsub-row').appendChild(rPick); addBRout.classList.add('on-rout');
+    paintRPick();
+    const qf = rPick.querySelector('input');
+    qf.addEventListener('input', paintRPick);
+    qf.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rPickClose(); $('ed-sub').focus({ preventScroll: true }); }
+      else if (e.key === 'Enter') { e.preventDefault(); const f = rPick.querySelector('.rp-i'); if (f) routineTake(f.dataset.rpf, f.dataset.rpid, e.shiftKey); }
+    });
+    rPick.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+    rPick.addEventListener('click', e => {
+      if (e.target.closest('[data-rpmore]')) { rMore = true; paintRPick(); return; }
+      const b = e.target.closest('.rp-i'); if (b) routineTake(b.dataset.rpf, b.dataset.rpid, e.shiftKey);
+    });
+    qf.focus({ preventScroll: true });
+  });
+  // the typing suggestion (T2): two letters that match a routine item show it at the END of the field; Tab (or a click)
+  // takes it, more typing / Esc lets it go. Only the first line counts (a description never suggests).
+  const sugg = document.createElement('button');
+  sugg.type = 'button'; sugg.className = 'rsugg'; sugg.hidden = true; sugg.tabIndex = -1;
+  $('ed-addsub-row').appendChild(sugg);
+  function suggest() {
+    const v = $('ed-sub').value.split('\n')[0].trim().toLowerCase();
+    let hit = null;
+    if (v.length >= 2) hit = routines.find(p => p.title.toLowerCase().includes(v)) || null;
+    sugg.hidden = !hit;
+    if (!hit) return;
+    const n = hit.subs.length;
+    sugg.dataset.rpf = hit.file; sugg.dataset.rpid = hit.id;
+    sugg.innerHTML = `${window.UI.icon('pin')}<span class="rs-t">${inline(hit.title)}${n ? ' · ' + esc(T('pin.steps', { n })) : ''}</span><kbd>Tab</kbd>`;
+    sugg.title = T('pin.suggTitle');
+    const ta = $('ed-sub'), row = $('ed-addsub-row').getBoundingClientRect(), tb = ta.getBoundingClientRect(), rtl = getComputedStyle(ta).direction === 'rtl';
+    sugg.style.top = (tb.top - row.top + 4) + 'px';
+    if (rtl) { sugg.style.left = (tb.left - row.left + 4) + 'px'; sugg.style.right = ''; } else { sugg.style.right = (row.right - tb.right + 4) + 'px'; sugg.style.left = ''; }
+  }
+  const takeSugg = async () => { const d = sugg.dataset; $('ed-sub').value = ''; edSubField.grow(); await routineTake(d.rpf, d.rpid, false); };
+  $('ed-sub').addEventListener('input', suggest);
+  $('ed-sub').addEventListener('keydown', e => {
+    if (e.key === 'Tab' && !e.shiftKey && !sugg.hidden) { e.preventDefault(); takeSugg(); }
+    else if (e.key === 'Escape' && !sugg.hidden) { e.preventDefault(); e.stopPropagation(); sugg.hidden = true; }
+  });
+  sugg.addEventListener('mousedown', e => e.preventDefault());
+  sugg.addEventListener('click', takeSugg);
+  addBIco.addEventListener('click', () => {
+    addIcoOpen = true;
+    window.UI.iconPicker(addBIco, { current: addOpt.icon, title: $('ed-sub').value.split('\n')[0].trim(), onPick: name => { addOpt.icon = name || null; addIcoOpen = false; paintAddTabs(); $('ed-sub').focus({ preventScroll: true }); } });
+  });
+  $('ed-sub').addEventListener('focus', () => { paintAddTabs(); addTabsOn(true); });
+  $('ed-sub').addEventListener('blur', () => setTimeout(() => { // a pick in the icon / routine list keeps them; anywhere else hides them
+    if (document.activeElement === $('ed-sub') || (addIcoOpen && document.querySelector('.ipick')) || rPick) return;
+    addIcoOpen = false; addTabsOn(false);
+  }, 0));
+  // the icon list left open, then a press anywhere else: no blur fires on the field any more, so this one hides them
+  document.addEventListener('pointerdown', e => {
+    if (!addBPrio.classList.contains('on') || e.target.closest('#ed-sub, .add-tabs, .ipick, .rpick, .rsugg')) return;
+    addIcoOpen = false; rPickClose(); addTabsOn(false);
+  }, true);
   // ---- blank-line blocks (owner 2026-11-15, P1–P4): text whose parts are separated by blank lines can become several
   // subtasks — steps under that phase for the step field — after a small confirm, NEVER several tasks. ONE helper serves
   // both subtask fields; pending images of the field land with the FIRST item (E2b). Setting: Advanced "splitBlocks". ----
@@ -984,8 +1106,10 @@
     if (!title) { window.Motion.nudge(field); field.focus(); return; } // empty field: its waiting images keep waiting (E2b)
     await saveNow();
     window.SFX.play('tick');
-    await window.api.addSubtask(FILE, ID, title, session, undefined, [...notes, ...pendingImgs.sub.map(p => p.line)]); // E2b: its waiting images land with it
+    await window.api.addSubtask(FILE, ID, (addOpt.p ? addOpt.p + ' ' : '') + title, session, undefined, [...notes, ...pendingImgs.sub.map(p => p.line)], { phase: addOpt.ph, icon: addOpt.icon }); // E2b: its waiting images land with it; T1: the tabs' choices
     pendingImgs.sub = [];
+    addReset(); // T1: the next subtask starts clean
+    sugg.hidden = true;
     field.value = '';
     delete field.dataset.oneItem;
     splitBadge(field, null);
@@ -1025,6 +1149,20 @@
     $('ed-link').textContent = T(linkedTo ? 'ed.unlink' : 'ed.link', { n: note });
     $('ed-move-note').textContent = T('ed.moveNote', { n: note });
   }
+  // the 📌 routine (owner 2026-11-28/29, T3): Pin / Unpin in the ⋯ menu (one Undo, the session's). A pinned task is never
+  // Now and never completes — its items tick for today — so those two controls step aside while it is pinned
+  let pinNow = false;
+  function paintPin(t) {
+    pinNow = !!t.pin;
+    $('ed-pin').textContent = T(pinNow ? 'ed.unpin' : 'ed.pin');
+    $('ed-active').hidden = pinNow; $('ed-complete').hidden = pinNow;
+  }
+  $('ed-pin').addEventListener('click', async () => {
+    toggleMenu(false); await saveNow(); window.SFX.play(pinNow ? 'starOff' : 'starOn');
+    const r = await window.api.pinSet(FILE, ID, !pinNow, session);
+    if (r && r.id && r.id !== ID) { window.dispatchEvent(new CustomEvent('task-id', { detail: { from: ID, to: r.id } })); ID = r.id; } // the id carries the pin (T3-R)
+    load(false);
+  });
   $('ed-link').addEventListener('click', async () => {
     toggleMenu(false); await saveNow(); window.SFX.play('tick');
     await window.api.linkTask(FILE, ID, !linkedTo); load(false);
