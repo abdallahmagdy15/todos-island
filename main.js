@@ -27,6 +27,10 @@ const STATE_PATH = path.join(app.getPath('userData'), 'state.json'); // userData
 const IMG_DIR = path.join(app.getPath('userData'), 'images'); // pasted screenshots (owner 2026-11-12, E2a): the files; the note keeps only a link line
 const LOGF = path.join(process.env.TEMP || __dirname, 'todo-island.log');
 const LOG = m => { try { fs.appendFileSync(LOGF, `${new Date().toISOString()} ${m}\n`); } catch (e) {} };
+// the owner's private diagnostic build only (2026-12-09): `npm run dist:diag` sets "diag": true in the packaged
+// package.json. Public builds never carry it, so these lines never run for other users.
+const DIAG = !!require('./package.json').diag;
+const DLOG = m => { if (DIAG) LOG('DIAG ' + m); };
 
 // where skipped/unpicked notes are created; a sandbox run keeps them inside its own userData (never the real Documents)
 const DEFAULT_DIR = SANDBOX ? path.join(app.getPath('userData'), 'Documents', 'todos-island') : path.join(require('os').homedir(), 'Documents', 'todos-island');
@@ -398,12 +402,19 @@ applyAppearance();
 async function showIsland(opts = {}) {
   if (!state.onboarded) { openOnboarding(); return; } // nothing to show until first-run setup picks the notes
   if (!island) return;
+  // a Windows-startup (--hidden) boot finds the pop overdue and fired it 0.2 s in, before island.html had loaded: the
+  // window showed but 'island-shown' / 'play-sound' were lost (owner bug 2026-12-09). Wait for the page, then show.
+  if (!islandReady) { islandPending = opts; DLOG('show-wait'); return; } // createIsland's did-finish-load replays it
   const wasHidden = !island.isVisible();
   // focusable while shown: a non-focusable (WS_EX_NOACTIVATE) window that was hidden and shown again drops every real mouse
   // click on Windows — the island looked alive but ignored clicks after a timed pop (owner report, 2026-09-27; reproduced
   // with real OS clicks, CDP clicks never showed it). showInactive still never takes focus: only the user's own click does.
   sendSnap(); island.setFocusable(true); island.setSkipTaskbar(true); applyThrough(); island.showInactive();
-  island.webContents.send('island-shown', { fresh: !wasHidden, auto: !!opts.auto }); // auto = the timed pop (T3: it peeks at what sits below) // always: resets renderer state (cancels stuck animations, replays drop-in)
+  // owner bug 2026-12-09 (sound, no island, after hours): re-assert the top level (setFocusable rewrites the window's
+  // extended styles) and ask for a fresh frame, so a window Windows stopped painting while hidden draws again
+  island.setAlwaysOnTop(true, 'screen-saver'); island.moveTop(); island.webContents.invalidate();
+  DLOG(`show auto=${!!opts.auto} focus=${!!opts.focus} wasHidden=${wasHidden} top=${island.isAlwaysOnTop()} b=${JSON.stringify(island.getBounds())}`);
+  island.webContents.send('island-shown', { fresh: !wasHidden, auto: !!opts.auto, diag: DIAG }); // auto = the timed pop (T3: it peeks at what sits below) // always: resets renderer state (cancels stuck animations, replays drop-in)
   if (state.settings.soundOn) island.webContents.send('play-sound');
   // keyboard summon only: the island takes focus so arrows/Enter/Space work. Timed pops NEVER steal focus.
   if (opts.focus) { island.setFocusable(true); island.setSkipTaskbar(true); applyThrough(); island.focus(); island.webContents.send('island-focus'); }
@@ -419,6 +430,7 @@ function hideIsland() { if (island) { island.hide(); island.setFocusable(false);
 // extended styles (like skipTaskbar), so applyThrough() re-asserts it after every setFocusable.
 const ISLAND_SHADOW = 32; // side margin; must equal --sh-side in island.css
 let islandThrough = true;
+let islandReady = false, islandPending = null; // a show asked for before island.html loaded waits here (owner bug 2026-12-09)
 function applyThrough() { if (island && !island.isDestroyed()) island.setIgnoreMouseEvents(islandThrough, islandThrough ? { forward: true } : undefined); }
 ipcMain.on('island-through', (_e, on) => { if (!!on === islandThrough) return; islandThrough = !!on; applyThrough(); });
 
@@ -437,6 +449,15 @@ function createIsland() {
   applyThrough();
   applyCaptureHide();
   lockZoom(island.webContents);
+  islandReady = false;
+  island.webContents.once('did-finish-load', () => {
+    islandReady = true;
+    if (islandPending) { const o = islandPending; islandPending = null; showIsland(o); }
+  });
+  if (DIAG) {
+    island.webContents.on('console-message', e => { const msg = String(e.message || ''); if (msg.startsWith('DIAG ')) LOG(msg); });
+    island.webContents.on('render-process-gone', (_e, d) => DLOG(`island-gone ${d.reason}`));
+  }
   island.loadFile('island.html');
 }
 
@@ -1789,6 +1810,14 @@ else {
   app.on('second-instance', () => { openWindow(); });
   app.whenReady().then(() => {
     LOG('APP-START');
+    if (DIAG) { // private build: the events that can leave a window unpainted (owner bug 2026-12-09)
+      const { powerMonitor } = require('electron');
+      powerMonitor.on('suspend', () => DLOG('suspend'));
+      powerMonitor.on('resume', () => DLOG('resume'));
+      powerMonitor.on('unlock-screen', () => DLOG('unlock'));
+      app.on('child-process-gone', (_e, d) => DLOG(`child-gone ${d.type} ${d.reason}`));
+      screen.on('display-metrics-changed', () => DLOG('display-changed'));
+    }
     if (startupUpdate()) return; // a downloaded update installs itself once at startup (the wizard takes over)
     // self-heal: a default-folder note that went missing is re-created (enabled notes only; onboarding creates the rest)
     if (state.onboarded) {

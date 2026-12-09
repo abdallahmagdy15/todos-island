@@ -48,6 +48,7 @@
     plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
     x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
+    hash: '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>', // Copy ID (owner 2026-12-09), Lucide "hash"
     screenShare: '<path d="M13 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m17 8 5-5"/><path d="M17 3h5v5"/>',
     screenShareOff: '<path d="M13 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m17 8 5-5"/><path d="M17 3h5v5"/><path d="m2 2 20 20"/>',
     pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
@@ -710,7 +711,7 @@
   // Row tabs (owner 2026-10-05, demo pick A2): icon + WORD again, a little closer together, a darker shadow under
   // each so they read clearly over any row. Delete stays an icon (its word is the tooltip). Placed from the row's corner
   // inward: Now · Copy · Timer · Edit · Delete in the tasks window, Copy · Timer · Edit in the island.
-  function editTab(host, { onEdit, onView, onStar, onDelete, onCopy, copyLabel, copyOpts, onTimer, timerOf, onTimerStop, onLeave, onEnter, onPrio, prioOf }) {
+  function editTab(host, { onEdit, onView, onStar, onDelete, onCopy, onCopyId, copyLabel, copyOpts, onTimer, timerOf, onTimerStop, onLeave, onEnter, onPrio, prioOf }) {
     const mk = (cls, html) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'etab ' + cls; b.tabIndex = -1; b.innerHTML = html; host.appendChild(b); return b; };
     // View │ Edit (owner 2026-11-22, the island): ONE pill — one surface, one shadow, one rim — holding two halves that
     // share the job (open this task: read it in the tasks window, or edit it), a hairline between them; only the half
@@ -729,7 +730,8 @@
     const timer = onTimer ? mk('etab-timer', icon('timer') + '<span class="etab-t"></span>') : null; // focus timer (#10)
     // Priority (owner 2026-11-11, the island): the word stays, the current bang rides beside it; a click steps ! → !! → !!! → none
     const prio = onPrio ? mk('etab-prio', '<span class="etab-t"></span><span class="etab-b"></span>') : null;
-    const tabs = [del, pair || tab, timer, copy, prio, star].filter(Boolean);
+    const idTab = onCopyId ? mk('etab-id', icon('hash') + '<span class="etab-t"></span>') : null; // Copy ID (owner 2026-12-09, the tasks window)
+    const tabs = [del, pair || tab, timer, copy, idTab, prio, star].filter(Boolean);
     const word = (b, w) => { b.querySelector('.etab-t').textContent = w; };
     let row = null, pop = null, hiddenAt = 0; // pop = the copy list or the running-timer pill hanging under a tab
     const place = () => {
@@ -765,6 +767,7 @@
         paintTimer();
         if (prio) { const p = (prioOf && prioOf(r)) || ''; word(prio, T('etab.prio')); const b = prio.querySelector('.etab-b'); b.textContent = p; b.className = 'etab-b' + (p ? ' ' + bangCls(p) : ''); prio.title = T('prio.click'); prio.setAttribute('aria-label', T('prio.click')); }
         if (copy) { word(copy, T('etab.copy')); const cl = copyLabel ? copyLabel() : T('etab.copy'); copy.title = cl; copy.setAttribute('aria-label', cl); }
+        if (idTab) { word(idTab, T('etab.id')); idTab.title = T('ed.copyId'); idTab.setAttribute('aria-label', T('ed.copyId')); }
         tabs.forEach(t => t.classList.add('on')); place();
       },
       hide() { closePop(); if (row) hiddenAt = performance.now(); row = null; tabs.forEach(t => t.classList.remove('on')); },
@@ -845,6 +848,13 @@
     });
     // H2 fix (2026-10-06): take the row BEFORE closing the list — closing it can hide the tabs and drop the row
     if (copy) copy.addEventListener('click', async e => { e.stopPropagation(); const r = row; if (!r) return; const p = pop && pop.kind === 'copy' ? pop : null; const ok = await doCopy(r); if (ok === false) copy.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 240 }); else if (p) setTimeout(() => p.close(), 380); });
+    if (idTab) idTab.addEventListener('click', async e => {
+      e.stopPropagation();
+      const r = row; if (!r) return;
+      if (await onCopyId(r) === false) { idTab.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 240 }); return; }
+      word(idTab, T('etab.copied').replace(/\s*✓$/, '')); idTab.classList.add('done'); place();
+      setTimeout(() => { word(idTab, T('etab.id')); idTab.classList.remove('done'); if (row) place(); }, 1100);
+    });
     tabs.forEach(t => t.addEventListener('mouseleave', e => { if (row && leftAll(e.relatedTarget) && !pop && onLeave) onLeave(); }));
     tabs.forEach(t => t.addEventListener('mouseenter', () => { if (onEnter) onEnter(); })); // back on the tabs: the row's grace stops
     return api;

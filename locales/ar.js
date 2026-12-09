@@ -271,6 +271,7 @@ const STRINGS_AR = {
   'sh.fmt.text': "نص عادي",
   'etab.copy': "نسخ", 'etab.prio': "أولوية",
   'etab.copied': "تم النسخ ✓",
+  'etab.id': "ID", 'ed.copyId': "انسخ ID المهمة (id:…) — عشان تبعته لـ AI",
   'etab.timer': "مؤقت",
   'cw.grp.subs': "المهام الفرعية",
   'cw.grp.day': "اليوم",

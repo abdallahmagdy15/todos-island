@@ -782,20 +782,24 @@ function editFromIsland(file, id) {
 }
 window.api.onShown(info => {
   retracting = false;
+  const pill = $('pill');
+  // FIRST: retract's fade holds the pill at opacity 0 (fill: forwards). It used to be cancelled after render(), so any
+  // render error left the island "shown" but invisible while the chime still played (owner bug 2026-12-09).
+  pill.getAnimations().forEach(a => a.cancel());
   if ($('undo-bar')._undo) $('undo-bar')._undo.pause(false);
   peekOther = false; // a peek lasts one showing
   expanded = false; frozenOrder = null; // each appearance starts with the few (owner 2026-09-28), freshly sorted (2026-10-01)
-  if (snap) render();
+  if (snap) { try { render(); } catch (e) { console.error('DIAG render-error ' + (e && e.stack || e)); } } // a bad render never hides the pill
   $('body').scrollTop = 0;
   // hover is only trusted if the island was already up; a fresh pop starts un-hovered and counts down at once
   overSolid = info.fresh && !!document.querySelector('#wrap > *:hover'); islandHovered = overSolid;
   window.api.through(!overSolid);
   counting = false; paused = false; armDismiss(); // every show: a fresh full countdown at once (paused only while the pointer is on it)
-  const pill = $('pill');
-  pill.getAnimations().forEach(a => a.cancel());
   gelDrop(pill);
   clearTimeout(peekT);
   if (info.auto) peekBelow(); // T3: a timed pop peeks at what sits below
+  // private diag build only: did the pill really end up visible?
+  if (info.diag) setTimeout(() => console.log(`DIAG shown auto=${!!info.auto} op=${getComputedStyle(pill).opacity} vis=${document.visibilityState} pillH=${pill.offsetHeight}`), 1500);
 });
 
 // ---- glass over a drawn theme ----

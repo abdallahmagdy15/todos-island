@@ -36,8 +36,13 @@
     pin:      { notes: [[1250, 0, 35]], type: 'sine', peak: 0.07 },
     tick:     { notes: [[950, 0, 28]], type: 'sine', peak: 0.05 },
     show:     { notes: [[660, 0, 60], [880, 70, 70]], type: 'sine', peak: 0.06 },
-    // the focus timer's end (owner 2026-10-06, pick S3 "warm pulse"): a soft double pulse on G4 with a faint octave; repeats every 4 s
-    alarm:    { notes: [[392, 0, 900, 0.1], [392, 600, 900, 0.08], [784, 0, 500, 0.02]], type: 'sine', peak: 0.1 }
+    // the focus timer's end (owner 2026-10-06, pick S3 "warm pulse": a double pulse on G4 with a faint octave; repeats every 4 s).
+    // Owner 2026-12-09, pick C of design-demos/timer-alarm.html: the same tune ~3× louder, a triangle layer + a short
+    // two-octave "ping" on each pulse so it cuts through, and a 3rd, higher pulse (C5). [Hz, delay, dur, gain, waveform]
+    alarm:    { notes: [[392, 0, 900, 0.3], [392, 0, 700, 0.1, 'triangle'], [1568, 0, 90, 0.05],
+                        [392, 450, 900, 0.26], [392, 450, 700, 0.09, 'triangle'], [1568, 450, 90, 0.045],
+                        [523, 900, 1000, 0.26], [523, 900, 800, 0.09, 'triangle'], [2093, 900, 90, 0.045],
+                        [784, 0, 500, 0.06]], type: 'sine', peak: 0.3 }
   };
   window.SFX = {
     enabled: true,
@@ -46,7 +51,7 @@
       const s = SOUNDS[name];
       if (!s) return;
       if (s.glide) tone(s.glide, 0, s.dur, s.type, s.peak);
-      else for (const [f, d, dur, peak] of s.notes) tone(f, d, dur, s.type, peak || s.peak); // a note may carry its own gain
+      else for (const [f, d, dur, peak, type] of s.notes) tone(f, d, dur, type || s.type, peak || s.peak); // a note may carry its own gain + waveform
     }
   };
 })();

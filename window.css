@@ -772,12 +772,20 @@ body.side-open .side-scrim { opacity: 1; visibility: visible; transition: opacit
 .side-title { font-size: var(--fs-4); font-weight: 650; }
 /* Share THIS task (owner 2026-11-22): its icon sits before the ✕ and takes the auto margin; lit while its view is open */
 .side-share { margin-inline-start: auto; width: 30px; height: 30px; }
+.side-copyid { margin-inline-start: auto; width: 30px; height: 30px; } /* Copy ID (owner 2026-12-09): before Share, so it takes the push */
+.side-copyid .ic { width: 15px; height: 15px; }
+.side-copyid.on { color: var(--accent); background: var(--accent-soft); }
+.side-copyid:not([hidden]) + .side-share { margin-inline-start: 4px; }
 .side-share .ic { width: 15px; height: 15px; }
 .side-share.on { color: var(--accent); background: var(--accent-soft); }
 .side-share:not([hidden]) + .side-x { margin-inline-start: 4px; }
 .side-x { margin-inline-start: auto; width: 30px; height: 30px; }
 .side-x .ic { width: 15px; height: 15px; }
 .side-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* owner 2026-12-09 (guard): the editor once opened scrolled down with empty space under its ⋯ row. Only .side-scroll may
+   scroll — the panel and its body are never scroll targets (overflow: clip = no programmatic / focus scrolling), so the
+   foot row always ends the panel */
+.side, .side-body { overflow: clip; }
 .side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-4); }
 /* the editor's actions (⋯ · Complete) stay pinned to the panel bottom (owner 2026-10-15; reverts 2026-10-10's
    "follow the content", which left empty space under them on a short task) */

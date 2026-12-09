@@ -369,7 +369,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
 /* tasks window only: the trash tab beside Edit (the island never deletes) */
 .etab-del { padding: 0 8px; }
 .etab-star .etab-g { font-size: 12px; line-height: 1; }
-.etab-copy.done { color: var(--ok, var(--accent)); }
+.etab-copy.done, .etab-id.done { color: var(--ok, var(--accent)); }
 /* ---- focus timer (#10 + #6): the ⏱ tab, the arc dial, the ring chip and the end highlight ---- */
 .etab-timer.timing, .etab-timer:hover, .etab-timer:focus-visible { color: var(--accent); }
 .arcdial {

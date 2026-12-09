@@ -22,6 +22,7 @@
     $('ed-badge').hidden = k !== 'edit';
     $('ed-mark').hidden = k !== 'edit';
     $('ed-share').hidden = k !== 'edit'; // Share THIS task (owner 2026-11-22), beside the ✕
+    $('ed-copyid').hidden = k !== 'edit'; // Copy ID (owner 2026-12-09), beside Share
     side.setAttribute('aria-hidden', 'false');
     side.classList.add('open');
     document.body.classList.add('side-open');
@@ -74,6 +75,7 @@
     if (!same) { session = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); for (const k of Object.keys(touched)) delete touched[k]; closeWiz(); endMove(); closeShareView(); subHide(); discardPending('sub'); discardPending('step'); } // E2b: pending images never cross tasks
     show('edit');
     await load(!same);
+    if (!same) { const sc = $('side-edit').querySelector('.side-scroll'); sc.scrollTop = 0; } // a new task always opens at its top (owner 2026-12-09 guard)
     if (opts.focus === 'sub') setTimeout(() => $('ed-sub').focus({ preventScroll: true }), 80);
     else if (!same) setTimeout(() => { const ta = $('ed-title'); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }, 80);
   }
@@ -887,6 +889,14 @@
   }
   const esFlash = (b, text) => { const old = b.textContent; b.textContent = text; setTimeout(() => { b.textContent = old; }, 1200); };
   $('ed-share').addEventListener('click', () => { window.SFX.play('tick'); openShareView(); });
+  // Copy ID (owner 2026-12-09): "id:<uid>" — the task line's hidden id, stable across renames — to hand to an AI
+  $('ed-copyid').addEventListener('click', async () => {
+    const b = $('ed-copyid');
+    if (!curTask || !curTask.uid) { window.Motion.nudge(b); return; }
+    await window.api.copyText('id:' + curTask.uid); window.SFX.play('tick');
+    b.classList.add('on'); flashSaved(T('etab.copied'));
+    setTimeout(() => b.classList.remove('on'), 900);
+  });
   $('es-back').addEventListener('click', () => { window.SFX.play('tick'); closeShareView(); $('ed-share').focus(); });
   for (const el of [$('ed-share-view'), $('es-foot')]) // the view AND its pinned foot: Esc steps back to the editor, never closes the panel
     el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeShareView(); $('ed-share').focus(); } });

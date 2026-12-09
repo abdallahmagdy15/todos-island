@@ -271,6 +271,7 @@ const STRINGS_EN = {
   'sh.fmt.text': "Plain text",
   'etab.copy': "Copy", 'etab.prio': "Priority",
   'etab.copied': "Copied ✓",
+  'etab.id': "ID", 'ed.copyId': "Copy the task ID (id:…) — to point an AI at this task",
   'etab.timer': "Timer",
   'cw.grp.subs': "Subtasks",
   'cw.grp.day': "Day",

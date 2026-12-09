@@ -10,6 +10,7 @@
     "contrast": "node scripts/contrast.js",
     "icon": "node scripts/make-icon.js",
     "dist": "electron-builder --win",
+    "dist:diag": "electron-builder --win -c.extraMetadata.diag=true -c.directories.output=dist-diag -c.nsis.artifactName=TodosIsland-Setup-${version}-diag.${ext}",
     "csscheck": "node scripts/css-coverage.js",
     "verify-dist": "node scripts/verify-dist.js"
   },
@@ -35,6 +36,8 @@
       "!docs/**",
       "!.github/**",
       "!state.json",
+      "!dist/**",
+      "!dist-diag/**",
       "!**/*.log"
     ],
     "win": {

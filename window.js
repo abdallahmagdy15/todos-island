@@ -285,6 +285,11 @@ const editTabEl = () => restTab || (restTab = window.UI.editTab(document.querySe
     await window.api.copyText(text); window.SFX.play('tick'); return true;
   },
   copyOpts: { get: () => copyPrefs.get(), set: (k, v) => copyPrefs.set(k, v) },
+  onCopyId: async r => { // Copy ID (owner 2026-12-09): "id:<uid>", the task line's hidden id — to point an AI at this task
+    const t = snap && snap.sections.flatMap(x => x.items).find(x => x.id === r.dataset.id);
+    if (!t || !t.uid) return false;
+    await window.api.copyText('id:' + t.uid); window.SFX.play('tick'); return true;
+  },
   timerOf: r => (snap && snap.timer && snap.timer.id === r.dataset.id ? snap.timer : null),
   onTimerStop: async () => { window.SFX.play('starOff'); await window.api.timerStop(); await refresh(); },
   copyLabel: () => T('etab.copyTitle', { f: snap && snap.settings.shareFmt === 'md' ? 'Markdown' : T('sh.fmt.text') }),
