@@ -74,6 +74,9 @@
     image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>', // pasted-image attachments (owner 2026-11-12, E2b)
     folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>', // due alerts (owner 2026-12-16): Lucide bell · bell-off
+    bellOff: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/>',
+    cornerDownRight: '<path d="m15 10 5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>', // ↳ from: a promoted task's parent (Lucide corner-down-right)
     terminal: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
     monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>',
     arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
@@ -597,6 +600,11 @@
 
   // the subtask Copy button (owner 2026-10-05, pick D2; replaced copy-on-rest): an icon at the end of each subtask row
   const subCopyHtml = () => `<button class="scopy" type="button" data-subcopy title="${esc(T('sub.copy'))}" aria-label="${esc(T('sub.copy'))}">${icon('copy')}</button>`;
+  // promote a subtask (owner 2026-12-16): ↥ on an open, unlinked subtask row; a pointer (to:) shows 🔗 = "now its own
+  // task" (a click opens it); the promoted task shows "↳ from: parent" (a click opens the parent, × unlinks — editor only)
+  const subUpHtml = s => (s.done || s.to ? '' : `<button class="sup" type="button" data-subup title="${esc(T('sub.promote'))}" aria-label="${esc(T('sub.promote'))}: ${esc(plain(s.t))}">${icon('arrowUpRight')}</button>`);
+  const ptrMarkHtml = s => (s.to ? `<button class="sptr" type="button" data-ptr="${esc(s.to)}" title="${esc(T('sub.ptr'))}" aria-label="${esc(T('sub.ptr'))}">${icon('link')}</button>` : '');
+  const fromHtml = (t, unlink) => (t.from ? `<span class="from-line"><button class="from-go" type="button" data-fromopen="${esc(t.from.id)}" data-file="${esc(t.from.file)}" title="${esc(T('from.open'))}">${icon('cornerDownRight')}<span class="from-t">${esc(T('from.label'))} ${inline(t.from.title)}</span></button>${unlink ? `<button class="from-x" type="button" data-unlink="${esc(t.uid || '')}" title="${esc(T('from.unlink'))}" aria-label="${esc(T('from.unlink'))}">${icon('x')}</button>` : ''}</span>` : '');
   // a subtask's description (owner 2026-11-08, N2): small muted italic lines right under its title, inside .st
   const subNotesHtml = s => (s && s.n && s.n.length ? s.n.map(n => `<span class="snote">${inline(n)}</span>`).join('') : '');
   // a click on it: copy that subtask as plain words (no bangs, no ** _ ~~ marks; its description lines follow the
@@ -1293,5 +1301,5 @@
     return api;
   }
 
-  window.UI = { subUnits, subCls, subDropPlan, paintSubMark, pointerDrag, glideTick, taskIcon, iconPicker, TASK_ICONS, linkMarkHtml, setLang: l => { LANG = l || 'en'; }, MONTHS, esc, icon, copyPrefs, shareIncludes, hydrateIcons, ICONS, fmtTime, timerLeft, timerChip, arcDial, gelHit, TIMER_IC, inline, plain, fmtBar, toggleMark, bangCls, dueText, parseDueText, normTime, prioChips, dueControl, undoText, countdown, mountUndo, undoKey, editTab, subCopyHtml, subNotesHtml, subCopyClick, multiField, splitSub, splitAsk, attClipHtml, attPeek, imgCount, subImgHtml, imgPeek, attIcon, attHint, attCopyHtml, attCopyText, copyFlash, lateFlip, renderUpdate, applyTheme, timeWheel, ACCENTS, BG_THEMES, PAPER };
+  window.UI = { subUnits, subCls, subDropPlan, paintSubMark, pointerDrag, glideTick, taskIcon, iconPicker, TASK_ICONS, linkMarkHtml, setLang: l => { LANG = l || 'en'; }, MONTHS, esc, icon, copyPrefs, shareIncludes, hydrateIcons, ICONS, fmtTime, timerLeft, timerChip, arcDial, gelHit, TIMER_IC, inline, plain, fmtBar, toggleMark, bangCls, dueText, parseDueText, normTime, prioChips, dueControl, undoText, countdown, mountUndo, undoKey, editTab, subCopyHtml, subUpHtml, ptrMarkHtml, fromHtml, subNotesHtml, subCopyClick, multiField, splitSub, splitAsk, attClipHtml, attPeek, imgCount, subImgHtml, imgPeek, attIcon, attHint, attCopyHtml, attCopyText, copyFlash, lateFlip, renderUpdate, applyTheme, timeWheel, ACCENTS, BG_THEMES, PAPER };
 })();

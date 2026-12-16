@@ -148,7 +148,7 @@ function inWorkday() {
   return now >= s && now <= e;
 }
 
-const { nextFireAt: scheduleNext, isWeekend } = require('./lib/schedule.js');
+const { nextFireAt: scheduleNext, isWeekend, dueAlerts } = require('./lib/schedule.js');
 // 'auto' weekend = the Windows region's: Friday + Saturday across most of the Arab world and a few others, else Sat + Sun
 const FRI_SAT = new Set(['EG', 'SA', 'KW', 'QA', 'BH', 'OM', 'JO', 'IQ', 'DZ', 'LY', 'SD', 'SY', 'YE', 'PS', 'IL', 'BD', 'MV']);
 const weekendDays = () => { const w = state.settings.weekendDays; if (w === 'sat-sun' || w === 'fri-sat') return w; let cc = ''; try { cc = app.getLocaleCountryCode(); } catch (e) {} return FRI_SAT.has(cc) ? 'fri-sat' : 'sat-sun'; };
@@ -171,7 +171,7 @@ function snapshot() {
   // subtasks, open + done alike: ph = a first-level phase; under = the uid of the first-level subtask it sits under
   // (null = first-level itself). subInfo carries the note's nesting (owner 2026-10-29).
   const today = routineToday();
-  const subSnap = (f, t) => f.subInfo(t).map(({ sub: s, under }) => { const sn = IMG.split(f.subNotesOf(t, s)); return { t: s.title, uid: s.uid || null, done: s.checked, p: s.priority || null, ph: !!s.phase, under: under ? (under.uid || null) : null, c: s.created || null, u: s.updated || null, n: sn.text, im: sn.images, i: (s.uid && (state.icons || {})[s.uid]) || null }; }); // t = the note's title = the address; n = its description text (N2); im = its image link names (E2a, never text); i = its picked icon
+  const subSnap = (f, t) => f.subInfo(t).map(({ sub: s, under }) => { const sn = IMG.split(f.subNotesOf(t, s)); return { t: s.title, uid: s.uid || null, to: s.to || null, done: s.checked, p: s.priority || null, ph: !!s.phase, under: under ? (under.uid || null) : null, c: s.created || null, u: s.updated || null, n: sn.text, im: sn.images, i: (s.uid && (state.icons || {})[s.uid]) || null }; }); // t = the note's title = the address; n = its description text (N2); im = its image link names (E2a, never text); i = its picked icon
   const collect = (f, group) => f.topTasks().filter(t => !t.checked).map(t => ({
     id: f.id(t), uid: t.uid || null, file: group, title: t.title, // uid = the hidden id (references); raw: **bold** etc. render in the app (UI.inline)
     priority: t.priority, active: !!t.active && !t.pin, pin: !!t.pin, // pin = a 📌 routine item (T3-R): never Now, gathered into one block after the Now tasks
@@ -183,6 +183,8 @@ function snapshot() {
       created: t.created, updated: t.updated, updatedTs: stampMs(t.updated),
       lines: f.blockLines(t), // Share → Markdown: the block as the note has it, stamp stripped
       att: (state.attachments || {})[ATT.key(t.uid)] || [], // pointers (owner 2026-10-09): app state keyed by the hidden id, never the note
+      alertOff: !!(t.uid && t.due && ((state.dueAlert || {}).stopped || {})[t.uid] === dueTextOf(t)), // 🔕 due alert stopped for THIS due (owner 2026-12-16)
+      fromUid: t.from || null, // a promoted subtask's old parent (owner 2026-12-16): resolved to { title, id, file } below
       linked: (t.uid && (state.links || {})[t.uid]) || null, // also shown in that note (owner 2026-10-10, lib/links.js)
       icon: (t.uid && (state.icons || {})[t.uid]) || null // the picked icon (owner 2026-10-15, lib/icons.js): state, never the note
   }));
@@ -207,6 +209,9 @@ function snapshot() {
   const off = group => ({ file: group, items: [], done: [], error: null });
   const work = on('work') ? safe('work', state.settings.workPath) : off('work');
   const personal = on('personal') ? safe('personal', state.settings.personalPath) : off('personal');
+  // ↳ from: the old parent of a promoted task, looked up in both notes (open or done) by its hidden id
+  const byUid = new Map([work, personal].flatMap(r => [...r.items, ...r.done]).filter(t => t.uid && !t.shadow).map(t => [t.uid, t]));
+  for (const t of [...work.items, ...personal.items]) if (t.fromUid && byUid.has(t.fromUid)) { const p = byUid.get(t.fromUid); t.from = { title: p.title, id: p.id, file: p.file, done: ![...work.items, ...personal.items].includes(p) }; }
   const errors = [work, personal].filter(r => r.error).map(r => ({ file: r.file, path: r.error, name: path.basename(r.error || '') }));
   const today0 = new Date(); today0.setHours(0, 0, 0, 0);
   const dec = t => !t.dueTs ? 'none' : t.dueTs < today0.getTime() ? 'overdue' : t.dueTs < today0.getTime() + 864e5 ? 'today' : 'future';
@@ -421,7 +426,7 @@ async function showIsland(opts = {}) {
 }
 // ⚠️ setFocusable re-creates the window's extended styles on Windows and DROPS skipTaskbar: the island turned up in the
 // taskbar (with the Electron logo) after a show (owner report 2026-10-06). Re-assert it after every setFocusable.
-function hideIsland() { if (island) { island.hide(); island.setFocusable(false); island.setSkipTaskbar(true); islandThrough = true; applyThrough(); } }
+function hideIsland() { if (dueOpen) dueOpen.hiddenAt = Date.now(); if (island) { island.hide(); island.setFocusable(false); island.setSkipTaskbar(true); islandThrough = true; applyThrough(); } }
 // Soft shadow (owner 2026-10-10, "a light shadow like Mac apps"): the window is wider/taller than the pill by a transparent
 // margin (ISLAND_SHADOW here, --sh-side / --sh-bottom in island.css) so the pill's outer shadow has room instead of
 // clipping into a square. That margin must not eat clicks meant for the app underneath, so the island window is
@@ -453,6 +458,7 @@ function createIsland() {
   island.webContents.once('did-finish-load', () => {
     islandReady = true;
     if (islandPending) { const o = islandPending; islandPending = null; showIsland(o); }
+    if (dueAlertPending) { const d = dueAlertPending; dueAlertPending = null; setTimeout(() => { if (island && !island.isDestroyed()) island.webContents.send('due-alert', d); }, 300); }
   });
   if (DIAG) {
     island.webContents.on('console-message', e => { const msg = String(e.message || ''); if (msg.startsWith('DIAG ')) LOG(msg); });
@@ -733,6 +739,7 @@ function registerShortcut() {
     const ok = globalShortcut.register(sc, () => {
       // toggle: same key shows and dismisses — dismiss lets the pill retract (animated) via the renderer,
       // with a hard hide as backstop in case the renderer's animation promise dies silently
+      if (island && island.isVisible() && dueHolding()) return; // a due alert holds the island for 10 min (owner 2026-12-16)
       if (island && island.isVisible()) { island.setFocusable(false); island.webContents.send('retract-island'); setTimeout(() => hideIsland(), 400); }
       else showIsland({ focus: true });
     });
@@ -833,6 +840,55 @@ function startTouchpad() {
     if (r.fire && state.onboarded && island && !island.isDestroyed() && !island.isVisible()) { LOG('TAP-SHOW'); showIsland(); }
   }, LOG);
 }
+// Due alerts (owner 2026-12-16, picks A + A): lib/schedule.js dueAlerts decides; ONE island card lists what rings now
+// (main sends 'due-alert' after showIsland, like the timer end). state.dueAlert = { stopped: { uid: due as written },
+// rung: { uid: last ring key } } — app state, never the note. Done tasks are not in the snapshot: they never ring.
+function dueTick() {
+  if (!state.onboarded) return;
+  let snap; try { snap = snapshot(); } catch (e) { LOG('DUE-ERROR ' + e.message); return; }
+  const items = snap.sections.flatMap(s => s.items).filter(t => !t.shadow && t.uid && t.dueTs);
+  const mem = state.dueAlert = state.dueAlert || { stopped: {}, rung: {} };
+  mem.stopped = mem.stopped || {}; mem.rung = mem.rung || {};
+  const list = dueAlerts(schedSettings(), items.map(t => ({ uid: t.uid, file: t.file, dueTs: t.dueTs, hasTime: !!t.dueTime, sig: t.dueText })), mem, Date.now());
+  if (!list.length) return;
+  const open = new Set(items.map(t => t.uid));
+  for (const k of Object.keys(mem.rung)) if (!open.has(k)) delete mem.rung[k]; // gone / done tasks drop out
+  for (const a of list) mem.rung[a.uid] = a.key;
+  saveState();
+  const byUid = new Map(items.map(t => [t.uid, t]));
+  const fresh = list.map(a => { const t = byUid.get(a.uid); return { uid: a.uid, kind: a.kind, days: a.days, id: t.id, file: t.file, title: t.title, due: t.dueText }; });
+  const keep = dueOpen ? dueOpen.list.filter(x => !fresh.some(f => f.uid === x.uid)) : []; // a card still up keeps its rows
+  dueOpen = { list: [...keep, ...fresh], since: Date.now(), hiddenAt: 0 };
+  LOG('DUE-ALERT ' + fresh.length);
+  sendDue();
+}
+// The hold (owner 2026-12-16, after the bulk test: "it rang, then vanished after a few seconds"): for DUE_HOLD_MS the
+// card can only be closed by OK or by stopping every row; the shortcut / Esc / × / the dismiss timer do nothing, and
+// a hidden island (View) comes back with the card after DUE_BACK_MS. The island rings once a minute for that time.
+const DUE_HOLD_MS = 10 * 60e3, DUE_BACK_MS = 60e3;
+let dueOpen = null; // { list, since, hiddenAt } — the card that is up (or held) right now
+const dueHolding = () => !!(dueOpen && Date.now() - dueOpen.since < DUE_HOLD_MS);
+function sendDue() {
+  showIsland();
+  const d = { list: dueOpen.list, since: dueOpen.since, hold: DUE_HOLD_MS };
+  dueAlertPending = d;
+  if (island && islandReady) { island.webContents.send('due-alert', d); dueAlertPending = null; }
+}
+function dueBack() { // in the tray tick: a held card whose island was hidden comes back after a minute
+  if (dueHolding() && island && !island.isVisible() && dueOpen.hiddenAt && Date.now() - dueOpen.hiddenAt >= DUE_BACK_MS) { LOG('DUE-BACK'); sendDue(); }
+}
+ipcMain.handle('due-ok', () => { dueOpen = null; return { ok: true }; }); // OK, or the last row stopped
+let dueAlertPending = null; // a ring asked for before island.html loaded waits for it (see islandReady)
+ipcMain.handle('due-stop', (_e, uid, on) => { // 🔕 Stop alert (on = true) / turn it back on, for this task's current due
+  const t = snapshot().sections.flatMap(s => s.items).find(x => x.uid === uid && !x.shadow);
+  if (!t || !t.dueText) return { ok: false };
+  state.dueAlert = state.dueAlert || { stopped: {}, rung: {} };
+  state.dueAlert.stopped = state.dueAlert.stopped || {};
+  if (on) state.dueAlert.stopped[uid] = t.dueText; else delete state.dueAlert.stopped[uid];
+  if (on && dueOpen) { dueOpen.list = dueOpen.list.filter(x => x.uid !== uid); if (!dueOpen.list.length) dueOpen = null; }
+  saveState(); sendSnap(); if (mainWin) mainWin.webContents.send('tasks-changed');
+  return { ok: true };
+});
 function createTray() {
   tray = new Tray(trayImage());
   nativeTheme.on('updated', () => { if (tray && !tray.isDestroyed()) tray.setImage(trayImage()); }); // taskbar theme switched
@@ -843,6 +899,7 @@ function createTray() {
     const time = `${String(nf.getHours()).padStart(2, '0')}:${String(nf.getMinutes()).padStart(2, '0')}`;
     tray.setToolTip(tt(uiLang(), 'tray.tip', { t: time, sc: state.settings.shortcut }));
     if (state.onboarded && Date.now() >= nextFireAt()) { state.lastShown = Date.now(); saveState(); showIsland({ auto: true }); }
+    dueTick(); dueBack();
   };
   tick();
   setInterval(tick, 15000);
@@ -904,7 +961,8 @@ ipcMain.handle('pin-set', (_e, file, id, on, session) => {
   return { ...r, id: t1 ? f1.id(t1) : id };
 });
 // a 📌 item → a real task (targetId null: "Task") or into a task ("Sub" in the window, the editor's Routine list / Tab
-// suggestion). The item stays pinned. It brings its priority, description and icon, and its subtasks — the template:
+// suggestion). The item stays pinned. It brings its priority, description and icon, and its subtasks — the template
+// (as a new task also a COPY of its attachments; subtasks hold none, so "Sub" has none to bring):
 // as a new task they keep their shape (phases + steps); inside a target the item becomes a PHASE and every subtask of
 // it a step under it. Image lines never copy (a removed image deletes its file, which the 📌 still needs).
 ipcMain.handle('routine-add', (_e, file, itemId, targetId, session, targetFile) => { // targetFile: the target's note when it is the other one
@@ -927,7 +985,9 @@ ipcMain.handle('routine-add', (_e, file, itemId, targetId, session, targetFile) 
     t.title = p.title; t.dirty = true; f._index();
     const nid = f.id(t);
     f.save();
-    if (iconTo(t.uid, head.icon) | iconed) saveState();
+    const attFrom = p.uid && t.uid && state.attachments && state.attachments[ATT.key(p.uid)]; // its attachments come along as a COPY (the item keeps its own)
+    if (attFrom && attFrom.length) state.attachments[ATT.key(t.uid)] = JSON.parse(JSON.stringify(attFrom));
+    if (iconTo(t.uid, head.icon) | iconed | !!(attFrom && attFrom.length)) saveState();
     sendSnap(); if (mainWin) mainWin.webContents.send('tasks-changed');
     return { ok: true, id: nid };
   }
@@ -1009,6 +1069,7 @@ ipcMain.handle('undo-action', (_e, token) => {
       state.attachments = e.prevState.attachments;
       state.links = e.prevState.links;
       state.timer = e.prevState.timer;
+      if (e.prevState.icons) state.icons = e.prevState.icons; // subtask-promote copied the icon to its pointer
       saveState();
     }
     sendSnap();
@@ -1594,6 +1655,42 @@ ipcMain.handle('task-into', (_e, file, id, targetId) => {
   pushUndoToWindow(token); sendSnap();
   if (mainWin) mainWin.webContents.send('tasks-changed');
   return nt ? { ok: true, id: f.id(nt) } : { ok: true };
+});
+// promote a subtask to its own task (owner 2026-12-16, picks A + A; NoteFile.promoteSubtask): the task lands right
+// under its parent with from:<parent uid>, the parent keeps a to: pointer that ticks with it. The hidden id travels, so
+// the icon follows; the pointer gets the same icon. ONE Undo (the whole-file rollback, kind move-sub + prevState).
+ipcMain.handle('subtask-promote', (_e, file, parentId, subTitle) => {
+  if (file !== 'work' && file !== 'personal') return { ok: false };
+  const f = fileFor(file);
+  const before = fs.readFileSync(f.path, 'utf8');
+  const prevState = { attachments: JSON.parse(JSON.stringify(state.attachments || {})), links: { ...(state.links || {}) }, timer: state.timer ? { ...state.timer } : null, icons: { ...(state.icons || {}) } };
+  const r = f.promoteSubtask(parentId, subTitle);
+  if (!r) return { ok: false };
+  f.save();
+  const icon = (state.icons || {})[r.task.uid];
+  if (icon && r.pointer.uid) { state.icons[r.pointer.uid] = icon; saveState(); }
+  const caps = [{ path: f.path, before, after: fs.readFileSync(f.path, 'utf8') }];
+  const token = pushUndo({ kind: 'move-sub', caps, prevState, label: `${r.task.title.replace(/\*\*/g, '')} → Task`, expires: Date.now() + state.settings.undoSec * 1000 });
+  pushUndoToWindow(token); sendSnap();
+  if (mainWin) mainWin.webContents.send('tasks-changed');
+  return { ok: true, id: f.id(r.task), file };
+});
+// × on "↳ from: parent": the link goes both ways in every readable note (the task forgets it, its pointers turn plain)
+ipcMain.handle('task-unlink', (_e, uid) => {
+  if (!uid || typeof uid !== 'string') return { ok: false };
+  const caps = [];
+  for (const tag of ['work', 'personal']) {
+    if (!noteOn(tag)) continue;
+    let f; try { f = fileFor(tag); } catch { continue; }
+    const before = fs.readFileSync(f.path, 'utf8');
+    if (!f.unlink(uid)) continue;
+    f.save(); caps.push({ path: f.path, before, after: fs.readFileSync(f.path, 'utf8') });
+  }
+  if (!caps.length) return { ok: false };
+  const token = pushUndo({ kind: 'move-sub', caps, label: 'Unlink', expires: Date.now() + state.settings.undoSec * 1000 });
+  pushUndoToWindow(token); sendSnap();
+  if (mainWin) mainWin.webContents.send('tasks-changed');
+  return { ok: true };
 });
 // the ids in use in the OTHER note (a note's own ids must not count as duplicates when it is ensureIds'd alone)
 const otherUids = mine => { const s = new Set(); for (const tag of ['work', 'personal']) { if (tag === mine) continue; try { if (noteOn(tag)) for (const e of fileFor(tag).doc) if (e.type === 'task' && e.task.uid) s.add(e.task.uid); } catch (e) {} } return s; };

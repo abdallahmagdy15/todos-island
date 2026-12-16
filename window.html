@@ -421,6 +421,7 @@
               <button class="ticon-btn" id="ed-icon" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n-title="ti.pick" data-i18n-aria="ti.pick"></button>
               <textarea id="ed-title" rows="1"></textarea>
             </div>
+            <div class="ed-from" id="ed-from" hidden></div><!-- ↳ from: the task this one was promoted from (owner 2026-12-16) -->
           </div>
           <div class="field-row"><!-- owner 2026-09-30: Priority and Now share one line -->
             <div class="field"><label data-i18n="win.lbl.priority">Priority</label>
@@ -435,6 +436,7 @@
           </div>
           <div class="field"><label data-i18n="win.lbl.due">Due</label>
             <div class="chips" id="ed-due" aria-label="Due date"></div>
+            <button class="btn-soft sm ed-alert" id="ed-alert" type="button" hidden></button><!-- 🔕 due alert stop / back on (owner 2026-12-16) -->
           </div>
           <div class="field" id="ed-att-field"><!-- task attachments (owner 2026-10-09): pointers in app state, never the note -->
             <div class="att-head"><!-- the fold + the images' bulk actions on one line (owner 2026-11-22) -->

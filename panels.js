@@ -99,6 +99,10 @@
       updatePreview();
     }
     paintIcon(t.icon);
+    $('ed-from').innerHTML = window.UI.fromHtml(t, true); $('ed-from').hidden = !t.from; // ↳ from: parent (owner 2026-12-16)
+    $('ed-alert').hidden = !t.dueText || !t.uid; // 🔕 the due alert for THIS due (owner 2026-12-16)
+    $('ed-alert').innerHTML = window.UI.icon(t.alertOff ? 'bell' : 'bellOff') + `<span>${esc(T(t.alertOff ? 'ed.alertOn' : 'ed.alertOff'))}</span>`;
+    $('ed-alert').classList.toggle('off', !!t.alertOff);
     paintAtt(t);
     paintNoteMenu(t, s.settings && s.settings.mode);
     paintPin(t);
@@ -122,7 +126,7 @@
     const keep = document.querySelector('#ed-subs .step-in'), keepVal = keep ? keep.value : '', keepFocus = !!keep && document.activeElement === keep;
     stepRender = true;
     $('ed-subs').innerHTML = subs.map(x =>
-      `<li class="${x.done ? 'done' : ''}${window.UI.subCls(x)}${mvPicked.has(x.t) ? ' picked' : ''}" draggable="false" data-sub="${esc(x.t)}" data-p="${x.p || ''}"><button class="sb" type="button" data-subtick aria-label="${esc(T(x.done ? 'ed.sub.untick' : 'ed.sub.tick', { t: plain(x.t) }))}">${x.done ? '[x]' : '[ ]'}</button><span class="st" tabindex="0" role="button" title="${esc(T('ed.sub.rename'))}">${x.p ? `<span class="bang sbang ${bangCls(x.p)}">${esc(x.p)}</span>` : ''}${window.UI.taskIcon(x.i)}${inline(x.t)}${window.UI.subNotesHtml(x)}</span>${window.UI.subImgHtml(x)}</li>${x === fieldAfter ? stepField(stepAt) : ''}`).join('')
+      `<li class="${x.done ? 'done' : ''}${window.UI.subCls(x)}${mvPicked.has(x.t) ? ' picked' : ''}" draggable="false" data-sub="${esc(x.t)}" data-p="${x.p || ''}"${x.to ? ` data-to="${esc(x.to)}"` : ''}><button class="sb" type="button" data-subtick aria-label="${esc(T(x.done ? 'ed.sub.untick' : 'ed.sub.tick', { t: plain(x.t) }))}">${x.done ? '[x]' : '[ ]'}</button><span class="st" tabindex="0" role="button" title="${esc(T('ed.sub.rename'))}">${x.p ? `<span class="bang sbang ${bangCls(x.p)}">${esc(x.p)}</span>` : ''}${window.UI.taskIcon(x.i)}${inline(x.t)}${window.UI.subNotesHtml(x)}</span>${window.UI.ptrMarkHtml(x)}${window.UI.subImgHtml(x)}</li>${x === fieldAfter ? stepField(stepAt) : ''}`).join('')
       || `<li class="none-yet">${esc(T('ed.sub.none'))}</li>`;
     stepRender = false;
     const sf = document.querySelector('#ed-subs .step-in');
@@ -221,6 +225,8 @@
   $('ed-subs').addEventListener('click', async e => {
     const sg = e.target.closest('[data-simg]'); // the subtask's image chip (E2b): its images drop under it — never a rename; while selecting, the row's click picks instead
     if (sg && !selecting) { subImgPeek(sg); return; }
+    const pt = e.target.closest('[data-ptr]'); // 🔗 a pointer (owner 2026-12-16): open the task it became
+    if (pt && !selecting) { const s = await window.api.getSnapshot(), to = s.sections.flatMap(x => x.items).find(x => x.uid === pt.dataset.ptr && !x.shadow); if (to) { window.SFX.play('tick'); await edit(to.file, to.id); } return; }
     const li = e.target.closest('li[data-sub]');
     if (li && selecting) { // selection mode: a click picks / unpicks, nothing else
       mvPicked.has(li.dataset.sub) ? mvPicked.delete(li.dataset.sub) : mvPicked.add(li.dataset.sub);
@@ -323,11 +329,12 @@
   const subHost = $('ed-subs').closest('.field');
   let subRow = null, subCand = null, subRestT = null, subGraceT = null;
   const subMk = cls => { const b = document.createElement('button'); b.type = 'button'; b.className = 'etab ' + cls; b.tabIndex = -1; subHost.appendChild(b); return b; }; // invisible until .on (the .etab look); only Phase / + Step use hidden
-  const subBDel = subMk('etab-ic etab-del'), subBPh = subMk('etab-ph'), subBStep = subMk('etab-step'), subBIco = subMk('etab-ico'), subBCopy = subMk('etab-copy'), subBPrio = subMk('etab-prio');
-  const subBtns = [subBDel, subBPh, subBStep, subBIco, subBCopy, subBPrio]; // the first sits at the row's inline-end corner, the rest line up inside it
+  const subBDel = subMk('etab-ic etab-del'), subBPh = subMk('etab-ph'), subBStep = subMk('etab-step'), subBIco = subMk('etab-ico'), subBCopy = subMk('etab-copy'), subBPrio = subMk('etab-prio'), subBUp = subMk('etab-up');
+  const subBtns = [subBDel, subBPh, subBStep, subBIco, subBCopy, subBPrio, subBUp]; // the first sits at the row's inline-end corner, the rest line up inside it
   subBDel.innerHTML = window.UI.icon('trash');
   subBCopy.innerHTML = '<span class="cpi">' + window.UI.icon('copy') + '</span><span class="etab-t"></span>'; // P6 (owner 2026-11-15): the editor had no subtask Copy
   subBStep.innerHTML = window.UI.icon('plus') + '<span class="etab-t"></span>';
+  subBUp.innerHTML = window.UI.icon('arrowUpRight') + '<span class="etab-t"></span>'; // ↥ its own task (owner 2026-12-16)
   subBIco.innerHTML = '<span class="icw"></span><span class="etab-t"></span>';
   subBPh.innerHTML = '<span class="etab-t"></span>';
   subBPrio.innerHTML = '<span class="etab-t"></span><span class="etab-b"></span>';
@@ -384,6 +391,9 @@
     subBPrio.querySelector('.etab-b').textContent = p; subBPrio.querySelector('.etab-b').className = 'etab-b' + (p ? ' ' + bangCls(p) : '');
     subBPrio.className = 'etab etab-prio';
     subBPrio.title = T('ed.sub.prio');
+    subBUp.hidden = li.classList.contains('done') || !!li.dataset.to; // an open, unlinked subtask only
+    subBUp.querySelector('.etab-t').textContent = T('ed.sub.tabPromote');
+    subBUp.title = T('sub.promote'); subBUp.setAttribute('aria-label', T('sub.promote') + ': ' + plain(t));
     subBtns.forEach(b => b.classList.toggle('on', !b.hidden));
     subPlace();
   }
@@ -413,6 +423,13 @@
   subBStep.addEventListener('click', () => { if (subRow) subStepClick(subRow); });
   subBIco.addEventListener('click', () => { if (subRow) pickIcon(subBIco, subRow.dataset.sub, curSubIcon(subRow.dataset.sub)); });
   subBPrio.addEventListener('click', () => { if (subRow) subPrioClick(subRow); });
+  subBUp.addEventListener('click', async () => { // the subtask lands under this task as its own task; the editor opens it (focus on it)
+    if (!subRow) return;
+    const title = subRow.dataset.sub;
+    await saveNow(); subHide(); window.SFX.play('tick');
+    const r = await window.api.promoteSubtask(FILE, ID, title);
+    if (r && r.ok) await edit(r.file, r.id); else load(false);
+  });
   // Copy (P6): the same plain text as the island / tasks-window subtask Copy — the title, then its description lines
   let copyT = null;
   subBCopy.addEventListener('click', async () => {
@@ -890,6 +907,16 @@
   const esFlash = (b, text) => { const old = b.textContent; b.textContent = text; setTimeout(() => { b.textContent = old; }, 1200); };
   $('ed-share').addEventListener('click', () => { window.SFX.play('tick'); openShareView(); });
   // Copy ID (owner 2026-12-09): "id:<uid>" — the task line's hidden id, stable across renames — to hand to an AI
+  $('ed-alert').addEventListener('click', async () => {
+    if (!curTask || !curTask.uid) return;
+    await saveNow(); window.SFX.play(curTask.alertOff ? 'tick' : 'starOff');
+    await window.api.dueStop(curTask.uid, !curTask.alertOff); load(false);
+  });
+  $('ed-from').addEventListener('click', async e => { // ↳ from: open the parent · × unlink (both ways, one Undo)
+    const go = e.target.closest('[data-fromopen]'), x = e.target.closest('[data-unlink]');
+    if (go) { window.SFX.play('tick'); await edit(go.dataset.file, go.dataset.fromopen); }
+    else if (x && x.dataset.unlink) { await saveNow(); window.SFX.play('delete'); await window.api.unlinkTask(x.dataset.unlink); load(false); }
+  });
   $('ed-copyid').addEventListener('click', async () => {
     const b = $('ed-copyid');
     if (!curTask || !curTask.uid) { window.Motion.nudge(b); return; }

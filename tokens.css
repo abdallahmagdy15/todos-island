@@ -537,6 +537,28 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
 .snote { display: block; font-style: italic; font-size: .9em; line-height: 1.35; color: var(--faint); white-space: pre-wrap; }
 :is([data-sub], .apop .arow, .att-list li):hover .scopy { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition-delay: 1s, 1s, 0s, 1s; }
 .scopy:hover, .scopy.done { color: var(--accent); }
+/* promote a subtask (owner 2026-12-16): ↥ rides with Copy (same look, same rest), the 🔗 pointer mark is always shown,
+   "↳ from: parent" is a small muted line under a promoted task's title */
+.sup { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-inline-start: auto; padding: 0; border: 0; border-radius: 11px; cursor: pointer;
+  color: var(--muted); background: var(--pill-bg); opacity: 0; transform: scale(.85); pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--rim-hi), 0 0 0 1px var(--rule), 0 4px 10px -4px rgba(10, 15, 30, .4);
+  visibility: hidden; transition: opacity 120ms ease 400ms, transform 200ms var(--ease-spring) 400ms, color 120ms ease, visibility 0s linear 520ms; }
+.sup .ic { width: 12px; height: 12px; stroke-width: 2; }
+.sup + .scopy { margin-inline-start: 4px; }
+[data-sub]:hover .sup { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition-delay: 1s, 1s, 0s, 1s; }
+.sup:hover { color: var(--accent); }
+.sptr { flex: none; display: inline-flex; align-items: center; padding: 0 2px; border: 0; background: none; color: var(--accent); cursor: pointer; }
+.sptr .ic { width: 13px; height: 13px; stroke-width: 2; }
+.from-line { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: .85em; color: var(--muted); }
+.from-go .ic { flex: none; width: 12px; height: 12px; stroke-width: 2.2; }
+.from-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.from-go { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: start; }
+.from-go:hover { color: var(--accent); }
+.from-x { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--faint); cursor: pointer; }
+.from-x:hover { color: var(--danger, var(--accent)); background: var(--pill-bg); }
+.from-x .ic { width: 11px; height: 11px; stroke-width: 2.2; }
+.wfrom { display: flex; min-width: 0; margin-top: 1px; }
+.ed-from { display: flex; min-width: 0; margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .etab-copy.filling .cw-fill { animation: none; clip-path: inset(0 0 0 0); } .clist, .tpill, .clist.out, .tpill.out { animation: none; } }
 
 /* ---- the undo swap (UI.mountUndo; island top bar + window header, owner 2026-10-06 pick T1 "title swap") ----

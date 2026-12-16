@@ -29,7 +29,7 @@ const subBang = s => s.p ? `<span class="bang sbang ${bangCls(s.p)}">${esc(s.p)}
 let sdOpen = new Set(); // open folds, by "file:id|more" / "…|done" (see the fold handlers below)
 const OPEN_SHOW = 3; // owner 2026-10-06: 3 open subtasks show, the rest fold
 function subsHtml(subs, attrs = '', key = '') {
-  const one = (s, i) => `<div class="sub${s.done ? ' done' : ''}${s.ph ? ' ph' : ''}${s.under && !s.done ? ' substep' : ''}" style="--i:${Math.min(i, 6)}" data-sub="${esc(s.t)}"${attrs}><span class="sb">${s.done ? '[x]' : '[ ]'}</span>${subBang(s)}<span class="st">${window.UI.taskIcon(s.i)}${inline(s.t)}${window.UI.subNotesHtml(s)}</span>${window.UI.subImgHtml(s)}${window.UI.subCopyHtml()}${s.ed ? `<button class="sedit" type="button" data-pedit="${esc(s.ed)}" title="${esc(T('pin.edit'))}" aria-label="${esc(T('pin.edit'))}: ${esc(plain(s.t))}">${window.UI.icon('pencil')}</button>` : ''}</div>`; // ed = a 📌 item's task id: its Edit (owner 2026-11-29)
+  const one = (s, i) => `<div class="sub${s.done ? ' done' : ''}${s.ph ? ' ph' : ''}${s.under && !s.done ? ' substep' : ''}" style="--i:${Math.min(i, 6)}" data-sub="${esc(s.t)}"${attrs}><span class="sb">${s.done ? '[x]' : '[ ]'}</span>${subBang(s)}<span class="st">${window.UI.taskIcon(s.i)}${inline(s.t)}${window.UI.subNotesHtml(s)}</span>${window.UI.subImgHtml(s)}${s.pt ? window.UI.attClipHtml(s.pt) : ''}${window.UI.subCopyHtml()}${s.ed ? `<button class="sedit" type="button" data-pedit="${esc(s.ed)}" title="${esc(T('pin.edit'))}" aria-label="${esc(T('pin.edit'))}: ${esc(plain(s.t))}">${window.UI.icon('pencil')}</button>` : ''}</div>`; // ed = a 📌 item's task id: its Edit (owner 2026-11-29)
   // open subtasks lead with the most important (owner 2026-09-29): !!! → !! → ! → none; ties keep note order (stable)
   // phases (owner 2026-10-29): an open step stays right under its phase; the units sort by their head, steps inside
   const byRank = arr => [...arr].sort((a, b) => (RANK_SUB[b.p] || 0) - (RANK_SUB[a.p] || 0));
@@ -237,6 +237,63 @@ window.api.onTimerEnded(d => {
   }, 420);
 });
 
+// Due alert (owner 2026-12-16, picks A + A): the timer-end look — the island drops in and pins, the warm pulse plays
+// once a minute for the hold, and ONE card lists every task that rings now: its title, "Due now" / "N days late", View (the task
+// in the tasks window) and 🔕 Stop alert (silent for this due; a new due re-arms it). The card stays until OK, the last
+// row is stopped, or the island closes — the sound stops on its own, the card does not (an away user still sees it).
+// The hold (owner 2026-12-16, after the bulk test): for `hold` ms from `since` (main: 10 min) the card rings once a
+// minute and nothing but OK / stopping every row closes it — retract() refuses (Esc, ×, the shortcut, the dismiss timer);
+// View may hide the island, and main brings the card back after a minute. After the hold: silent, closes normally.
+const DUE_RING_EVERY = 60e3;
+let dueBox = null; // { el, rep, wasPinned, until }
+const dueHolding = () => !!(dueBox && Date.now() < dueBox.until);
+function closeDue(how) { // how: 'ok' (→ normal dismiss countdown) · 'quiet' (the island is leaving)
+  if (!dueBox) return;
+  const a = dueBox; dueBox = null;
+  clearInterval(a.rep);
+  if (how === 'ok' || Date.now() >= a.until) window.api.dueOk(); // done with it; a held card hidden by View stays open in main (it comes back)
+  a.el.classList.add('out'); setTimeout(() => { a.el.remove(); scheduleResize(0); }, 180);
+  pinned = a.wasPinned; document.body.classList.toggle('pinned', pinned || hasErrors()); $('btn-pin').classList.toggle('pinned', pinned);
+  if (how === 'ok') { counting = false; paused = false; armDismiss(); }
+}
+window.api.onDueAlert(d => {
+  const list = d && d.list;
+  if (!Array.isArray(list) || !list.length) return;
+  closeDue('quiet');
+  const wasPinned = pinned;
+  pinned = true; document.body.classList.add('pinned'); $('btn-pin').classList.add('pinned');
+  if (snap) render();
+  setTimeout(() => {
+    const b = document.createElement('div');
+    b.className = 'time-up due-up'; b.setAttribute('role', 'alert');
+    const tag = a => (a.kind === 'late' ? T('due.late', { n: a.days }) : T('due.now'));
+    b.innerHTML = `<div class="du-head"><span class="du-bell" aria-hidden="true">${window.UI.icon('bell')}</span><span class="tu-t">${esc(list.length === 1 ? T('due.one') : T('due.many', { n: list.length }))}</span>
+        <button class="tu-stop du-ok" type="button">${esc(T('due.ok'))}</button></div>
+      ${list.map(a => `<div class="du-row${a.kind === 'late' ? ' late' : ''}" data-uid="${esc(a.uid)}" data-id="${esc(a.id)}" data-file="${esc(a.file)}">
+        <span class="du-t">${inline(a.title)}</span><span class="du-tag">${esc(tag(a))}</span>
+        <button class="du-b du-view" type="button">${esc(T('due.view'))}</button>
+        <button class="du-b du-stop" type="button" title="${esc(T('due.stopTitle'))}">${window.UI.icon('bellOff')}${esc(T('due.stop'))}</button></div>`).join('')}`;
+    $('body').prepend(b); scheduleResize(0);
+    const until = (d.since || Date.now()) + (d.hold || 0);
+    window.SFX.play('alarm');
+    const rep = setInterval(() => { if (Date.now() >= until) { clearInterval(rep); return; } window.SFX.play('alarm'); }, DUE_RING_EVERY);
+    dueBox = { el: b, wasPinned, rep, until };
+    b.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (e.target.closest('.du-ok')) { window.SFX.play('tick'); closeDue('ok'); return; }
+      const row = e.target.closest('.du-row');
+      if (!row) return;
+      if (e.target.closest('.du-view')) { window.SFX.play('tick'); retract(true); await window.api.viewTask(row.dataset.file, row.dataset.id); return; } // held: main brings the card back in a minute
+      if (e.target.closest('.du-stop')) {
+        window.SFX.play('starOff');
+        await window.api.dueStop(row.dataset.uid, true);
+        row.remove();
+        if (!b.querySelector('.du-row')) closeDue('ok'); else scheduleResize(0);
+      }
+    });
+  }, 420);
+});
+
 // card flip (owner pick A): the list turns on a horizontal hinge, the other note comes up on its back, a small overshoot
 async function flipPeek() {
   if (animating) return;
@@ -315,7 +372,7 @@ function render() {
   // done (or none pinned) = the island leaves the block out; the tasks window always shows it.
   const pinBlock = (file, name, pins) => {
     if (!pins.some(p => !p.pinDone)) return '';
-    const items = pins.map(p => ({ t: p.title, uid: p.uid, done: !!p.pinDone, p: p.priority, ph: false, under: null, n: [], im: [], i: p.icon, ed: p.id }));
+    const items = pins.map(p => ({ t: p.title, uid: p.uid, done: !!p.pinDone, p: p.priority, ph: false, under: null, n: [], im: [], i: p.icon, ed: p.id, pt: p }));
     const key = '@pins:' + file, d = items.filter(s => s.done).length;
     return `<div class="fold"><div class="fold-in"><div class="pin-card" data-pinid="${key}" data-file="${file}">
         <div class="pc-head">${window.UI.icon('pin', 'pc-pin')}<span class="pc-title">${esc(T(name === 'Work' ? 'pin.blockWork' : 'pin.blockPersonal'))}</span><span class="pc-cnt" title="${esc(T('pin.todayTitle'))}">${esc(T('pin.today', { a: d, b: items.length }))}</span></div>
@@ -754,14 +811,16 @@ $('btn-pin').addEventListener('click', () => {
 
 // M4 — the pill retracts upward instead of vanishing; the drop-in entry replays on every show
 let retracting = false;
-function retract() {
+function retract(force) {
   if (retracting) return;
+  if (!force && dueHolding()) { window.UI.gelHit(dueBox.el); return; } // the due card holds the island (owner 2026-12-16): only OK / Stop close it
   retracting = true;
   peekOther = false; // a peek lasts one showing: the next pop is the time-based note again
   islandHovered = false; overSolid = false; counting = false; paused = false; // a hidden window never gets its mouseleave
   clearHover(); // …so the rested row and its Edit tab reset too
   sdResetAll(); // and every fold closes
   stopAlarm('quiet'); // closing the island silences the timer alarm
+  closeDue('quiet'); // …and the due alert
   if ($('undo-bar')._undo) $('undo-bar')._undo.pause(true); // a tuck holds the undo: its ring waits for the next show
   clearTimeout(dismissT);
   const anim = window.Motion.play($('pill'), [{ transform: 'none', opacity: 1 }, { transform: 'translateY(-8px)', opacity: 0 }], { duration: 180, easing: window.Motion.EASE_IN });

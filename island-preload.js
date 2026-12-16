@@ -27,6 +27,9 @@ contextBridge.exposeInMainWorld('api', {
   timerStart: (file, id, title, min) => ipcRenderer.invoke('timer-start', file, id, title, min),
   timerStop: () => ipcRenderer.invoke('timer-stop'),
   onTimerEnded: cb => ipcRenderer.on('timer-ended', (_e, d) => cb(d)),
+  onDueAlert: cb => ipcRenderer.on('due-alert', (_e, d) => cb(d)), // due / overdue ring (owner 2026-12-16)
+  dueStop: (uid, on) => ipcRenderer.invoke('due-stop', uid, on),
+  dueOk: () => ipcRenderer.invoke('due-ok'),
   hide: () => ipcRenderer.send('hide-island'),
   resize: (h, top) => ipcRenderer.send('island-size', h, top),
   through: on => ipcRenderer.send('island-through', on)

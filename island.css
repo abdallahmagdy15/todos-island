@@ -352,6 +352,18 @@ body.expanded .rtitle { -webkit-line-clamp: 99; overflow: visible; }
 @keyframes tuOut { to { opacity: 0; transform: scale(.97); } }
 @keyframes tuBreathe { 50% { box-shadow: inset 0 0 0 1px var(--accent-border), inset 0 0 0 5px color-mix(in srgb, var(--accent) 10%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .time-up, .time-up.out { animation: none; } }
+/* the due alert (owner 2026-12-16): the time-up card as a column — a head (⏰ · count · OK), then one row per task */
+.time-up.due-up { flex-direction: column; align-items: stretch; gap: 4px; padding: 7px; }
+.du-head { display: flex; align-items: center; gap: 10px; padding-inline-start: 5px; }
+.du-bell { flex: none; display: inline-flex; color: var(--accent); }
+.du-bell .ic { width: 16px; height: 16px; stroke-width: 2.2; }
+.du-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 4px 4px 8px; border-radius: calc(var(--r-inner) - 3px); background: var(--pill-bg); font-weight: 600; }
+.du-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.du-tag { flex: none; font-size: .88em; color: var(--accent); }
+.du-row.late .du-tag { color: var(--danger); }
+.du-b .ic { width: 13px; height: 13px; stroke-width: 2.2; }
+.du-b { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border: 0; border-radius: 12px; cursor: pointer; font: inherit; font-size: .86em; font-weight: 650; color: var(--ink); background: var(--pill-bg); box-shadow: inset 0 0 0 1px var(--rule); }
+.du-b:hover { color: var(--accent); }
 .sec-peek .swap .ic { width: 12px; height: 12px; stroke-width: 2; }
 
 /* notebook themes (owner 2026-10-09): the island is a strip of the same paper (solid: island.js skips the glass canvas) */
@@ -385,6 +397,7 @@ body.expanded .rtitle { -webkit-line-clamp: 99; overflow: visible; }
   opacity: 0; transform: scale(.85); pointer-events: none; transition: opacity 120ms ease, transform 200ms var(--ease-spring), color 120ms ease; }
 .pin-card .sub .scopy + .sedit, .pin-card .sub .sedit { margin-inline-start: 4px; }
 .pin-card .sub .scopy { margin-inline-start: auto; }
+.pin-card .sub .aclip { flex: none; } /* the 📎 on an item with attachments: never squeezed by a long title */
 .pin-card .sub:hover .sedit, .sedit:focus-visible { opacity: 1; transform: none; pointer-events: auto; }
 .sedit:hover { color: var(--accent); }
 .sedit .ic { width: 12px; height: 12px; stroke-width: 2; }

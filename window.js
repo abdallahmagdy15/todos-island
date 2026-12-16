@@ -193,7 +193,7 @@ function foldPlan(t, searching, order) {
 // data-phkey; folded, it shows its step count (.phcnt) on hover; open, its steps sit in .wsteps and unfold like the body.
 function subRowsHtml(t, searching, view) {
   const subs = t.subs || [];
-  const row = (s, attrs = '', cls = '', after = '') => `<div class="wsubrow${view ? ' view' : ''} ${s.done ? 'done' : ''}${window.UI.subCls(s)}${cls}"${view ? ` data-si="${subs.indexOf(s)}"` : ` data-sub="${esc(s.t)}" data-file="${t.file}" data-parent="${esc(t.id)}" draggable="false"`}${attrs}><span class="sb"${view ? '' : ' data-subtick'}>${s.done ? '[x]' : '[ ]'}</span>${s.p ? `<span class="bang sbang ${bangCls(s.p)}">${esc(s.p)}</span>` : ''}<span class="st">${window.UI.taskIcon(s.i)}${inline(s.t)}${window.UI.subNotesHtml(s)}</span>${after}${window.UI.subImgHtml(s)}${window.UI.subCopyHtml()}</div>`;
+  const row = (s, attrs = '', cls = '', after = '') => `<div class="wsubrow${view ? ' view' : ''} ${s.done ? 'done' : ''}${window.UI.subCls(s)}${cls}"${view ? ` data-si="${subs.indexOf(s)}"` : ` data-sub="${esc(s.t)}" data-file="${t.file}" data-parent="${esc(t.id)}" draggable="false"`}${attrs}><span class="sb"${view ? '' : ' data-subtick'}>${s.done ? '[x]' : '[ ]'}</span>${s.p ? `<span class="bang sbang ${bangCls(s.p)}">${esc(s.p)}</span>` : ''}<span class="st">${window.UI.taskIcon(s.i)}${inline(s.t)}${window.UI.subNotesHtml(s)}</span>${after}${view ? '' : window.UI.ptrMarkHtml(s)}${window.UI.subImgHtml(s)}${view ? '' : window.UI.subUpHtml(s)}${window.UI.subCopyHtml()}</div>`;
   return foldPlan(t, searching, view ? undefined : openFirst).map(u => {
     if (u.key == null) return row(u.s);
     const head = row(u.s, ` data-phase data-phkey="${esc(u.key)}" aria-expanded="${u.open}"`, u.open ? ' ph-open' : '', u.open ? '' : `<span class="phcnt" aria-hidden="true">${u.steps.length}</span>`);
@@ -208,6 +208,7 @@ function pinBlockHtml(items) {
   const one = t => `<div class="pb-item${t.pinDone ? ' done' : ''}" data-pitem="${esc(t.id)}" data-file="${t.file}">
       <button type="button" class="pb-tick" data-rtick title="${esc(T('pin.tick'))}" aria-label="${esc(T('pin.tick'))}: ${esc(plain(t.title))}">${t.pinDone ? '[x]' : '[ ]'}</button>
       ${t.priority ? `<span class="bang ${bangCls(t.priority)}">${esc(t.priority)}</span>` : ''}<span class="pb-t">${window.UI.taskIcon(t.icon)}${inline(t.title)}</span>${t.subs.length ? `<span class="pb-n">${esc(T('pin.steps', { n: t.subs.length }))}</span>` : ''}
+      <span class="pb-meta">${t.dueText ? `<span class="wdue ${t.dueState === 'today' ? 'today' : t.dueState === 'overdue' ? 'overdue' : ''}">${dueHtml(t)}</span>` : ''}${window.UI.attClipHtml(t)}${window.UI.linkMarkHtml(t)}</span>
       <span class="racts"><button type="button" class="ract" data-redit title="${esc(T('pin.editTitle'))}">${window.UI.icon('pencil')}${esc(T('pin.edit'))}</button><button type="button" class="ract" data-radd title="${esc(T('pin.addTaskTitle'))}">${window.UI.icon('plus')}${esc(T('pin.addTask'))}</button><button type="button" class="ract" data-rsub title="${esc(T('pin.addSubTitle'))}">${window.UI.icon('plus')}${esc(T('pin.addSub'))}</button></span>
     </div>`;
   return `<div class="fold" role="listitem"><div class="fold-in"><div class="pin-block">
@@ -229,6 +230,7 @@ function rowHtml(t) {
     <button class="chk" data-chk="${esc(t.id)}" data-file="${t.file}" type="button" tabindex="-1" aria-label="Complete: ${esc(plain(t.title))}"></button>
     <div class="wrow-main">
       <span class="wtitle"><span class="tt">${window.UI.taskIcon(t.icon)}${inline(t.title)}<span class="pen" aria-hidden="true">✎</span></span></span>
+      ${t.from ? `<div class="wfrom">${window.UI.fromHtml(t, false)}</div>` : ''}
       ${expandBody}
       ${!open && t.subs.length ? `<div class="wsub" data-exp="${esc(t.id)}">${t.subs.filter(s => !s.done).length}/${t.subs.length} subtasks</div>` : ''}
     </div>
@@ -706,7 +708,7 @@ async function onListAction(e) {
     const was = attPop && attPop.clip === clip;
     if (attPop) attPop.close();
     if (was) return;
-    const t = taskRows().find(x => x.id === clip.dataset.attclip && x.file === clip.dataset.file);
+    const t = [...taskRows(), ...pinItems()].find(x => x.id === clip.dataset.attclip && x.file === clip.dataset.file); // + the 📌 items (not rows)
     if (!t || (!(t.att || []).length && !window.UI.imgCount(t))) return;
     window.SFX.play('tick');
     const pop = window.UI.attPeek(document.querySelector('.list-sheet'), clip, t, { open: i => window.api.attOpen(t.file, t.id, i), copy: async s => { await window.api.copyText(s); window.SFX.play('tick'); }, openImg: n => window.api.imgOpen(n), onClose: () => { if (attPop === pop) attPop = null; } });
@@ -754,9 +756,15 @@ async function onListAction(e) {
     window.Panels.edit(file, id); // the item itself: its editor (rename, steps, priority, Unpin)
     return;
   }
+  const fo = e.target.closest('[data-fromopen]'); // ↳ from: parent (owner 2026-12-16) → the parent's editor
+  if (fo) { window.SFX.play('tick'); window.Panels.edit(fo.dataset.file, fo.dataset.fromopen); return; }
   // subtask: its [ ] bracket ticks; the text opens the task's editor (owner 2026-09-28: the window is for editing)
   const sub = e.target.closest('[data-sub]');
   if (sub) {
+    const up = e.target.closest('[data-subup]'); // ↥ make it its own task: it lands under its parent, the editor opens it
+    if (up) { window.SFX.play('tick'); const r = await window.api.promoteSubtask(sub.dataset.file, sub.dataset.parent, sub.dataset.sub); await refresh(); if (r && r.ok) window.Panels.edit(r.file, r.id); return; }
+    const pt = e.target.closest('[data-ptr]'); // 🔗 a pointer: open the task it became
+    if (pt) { const to = snap && snap.sections.flatMap(x => x.items).find(x => x.uid === pt.dataset.ptr && !x.shadow); if (to) { window.SFX.play('tick'); window.Panels.edit(to.file, to.id); } return; }
     const sc = e.target.closest('[data-subcopy]'); // the subtask Copy button (pick D2): copy, don't open the editor
     if (sc) { window.UI.subCopyClick(sc, async t => { await window.api.copyText(t); window.SFX.play('tick'); }); return; }
     if (e.target.closest('[data-subtick]')) { // a one-off session = its own Undo; the row glides to its new place (R8)

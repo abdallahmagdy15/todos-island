@@ -13,6 +13,9 @@ contextBridge.exposeInMainWorld('api', {
   linkTask: (file, id, on) => ipcRenderer.invoke('link-task', file, id, on), // shadow in the other note (owner 2026-10-10)
   moveTaskNote: (file, id) => ipcRenderer.invoke('move-task-note', file, id), // the whole task to the other note
   taskInto: (file, id, targetId) => ipcRenderer.invoke('task-into', file, id, targetId), // drag a task INTO another → its subtask (owner 2026-10-29)
+  promoteSubtask: (file, parentId, subTitle) => ipcRenderer.invoke('subtask-promote', file, parentId, subTitle), // ↥ Task: a subtask → its own task (owner 2026-12-16)
+  unlinkTask: uid => ipcRenderer.invoke('task-unlink', uid), // × on "↳ from: parent"
+  dueStop: (uid, on) => ipcRenderer.invoke('due-stop', uid, on), // 🔕 Stop alert for this due (owner 2026-12-16)
   openOnboard: () => ipcRenderer.invoke('open-onboarding'),
   updateTask: (file, id, patch) => ipcRenderer.invoke('update-task', file, id, patch),
   toggleActive: (id, file) => ipcRenderer.invoke('toggle-active', id, file),

@@ -1152,6 +1152,8 @@ button.sh-sec:hover { color: var(--ink); }
 .pb-t { min-width: 0; }
 .pb-item.done .pb-t { color: var(--faint); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--faint) 60%, transparent); }
 .pb-n { flex: none; font-size: var(--fs-1); color: var(--faint); }
+.pb-meta { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pb-meta:empty { display: none; }
 .pb-item:hover .racts { opacity: 1; }
 .pin-cnt { font-size: var(--fs-1); font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .racts { margin-inline-start: auto; display: inline-flex; gap: 4px; opacity: 0; transition: opacity var(--d-1) ease; }
@@ -1188,3 +1190,8 @@ button.sh-sec:hover { color: var(--ink); }
 .rsugg .ic { width: 12px; height: 12px; color: var(--pin); flex: none; }
 .rsugg .rs-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rsugg kbd { font: 650 10px var(--font-mono); padding: 0 4px; border: 1px solid var(--rule); border-radius: 4px; color: var(--muted); background: var(--card); }
+
+/* 🔕 the editor's due-alert toggle (owner 2026-12-16): under the due chips; stopped = muted */
+.ed-alert { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
+.ed-alert .ic { width: 13px; height: 13px; stroke-width: 2.2; }
+.ed-alert.off { color: var(--muted); }
