@@ -224,7 +224,7 @@ window.api.onTimerEnded(d => {
     b.innerHTML = `<svg class="tu-ring" viewBox="0 0 22 22" aria-hidden="true"><circle class="bg" cx="11" cy="11" r="${R}"/><circle class="fg" cx="11" cy="11" r="${R}" stroke-dasharray="${LEN.toFixed(2)}"/></svg>
       <span class="tu-t">${esc(T('timer.ended', { t: plain(d.title) }))}</span>
       <button class="tu-stop" type="button">${esc(T('timer.stop'))}</button>`;
-    $('body').prepend(b); scheduleResize(0);
+    $('alerts').prepend(b); scheduleResize(0);
     const t0 = Date.now(), fg = b.querySelector('.fg');
     window.SFX.play('alarm');
     alarm = {
@@ -273,7 +273,7 @@ window.api.onDueAlert(d => {
         <span class="du-t">${inline(a.title)}</span><span class="du-tag">${esc(tag(a))}</span>
         <button class="du-b du-view" type="button">${esc(T('due.view'))}</button>
         <button class="du-b du-stop" type="button" title="${esc(T('due.stopTitle'))}">${window.UI.icon('bellOff')}${esc(T('due.stop'))}</button></div>`).join('')}`;
-    $('body').prepend(b); scheduleResize(0);
+    $('alerts').prepend(b); scheduleResize(0);
     const until = (d.since || Date.now()) + (d.hold || 0);
     window.SFX.play('alarm');
     const rep = setInterval(() => { if (Date.now() >= until) { clearInterval(rep); return; } window.SFX.play('alarm'); }, DUE_RING_EVERY);
