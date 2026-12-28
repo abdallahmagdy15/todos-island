@@ -1057,6 +1057,8 @@ button.sh-sec:hover { color: var(--ink); }
 .inc-col > .inc-part .inc-mini button { flex: 1; }
 .inc-col > * + *, .inc-col > .inc-part + .inc-b { border-inline-start: 0; border-top: 1px solid var(--rule); }
 .sh-row.off { opacity: .45; }
+.day-subs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 8px 2px 0; border-top: 1px solid var(--rule-soft); font-size: var(--fs-2); font-weight: 650; color: var(--muted); white-space: nowrap; }
+.day-subs .inc-mini button { height: 24px; padding: 0 10px; }
 /* the calendar opens INSIDE the day menu, under the segments */
 .day-pop { width: 252px; padding-top: 8px; border-top: 1px solid var(--rule-soft); }
 .dcal-head { display: flex; align-items: center; justify-content: space-between; font-weight: 650; font-size: var(--fs-2); padding: 0 2px 6px; }
@@ -1087,6 +1089,13 @@ button.sh-sec:hover { color: var(--ink); }
 .sh-row.sel .sh-chk::before { content: "[\2713]"; } /* a picked row: [✓] (the text check mark, never the emoji; owner 2026-10-05) */
 .sh-row .shtitle { flex: 1; min-width: 0; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sh-row .tag { flex: none; font-family: var(--font-mono); font-size: var(--fs-1); color: var(--muted); background: var(--chip); border-radius: var(--r-1); padding: 2px 6px; }
+/* the counter as a button (a day filter + finished subtasks outside it): pressed = they stay out of the message */
+.sh-row .cnt-flip { position: relative; display: inline-flex; align-items: center; gap: 5px; border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px var(--rule); }
+.sh-row .cnt-flip::after { content: ''; position: absolute; inset: -6px -4px; } /* a taller hit area than the chip */
+.sh-row .cnt-flip .ic { width: 11px; height: 11px; }
+.sh-row .cnt-flip:hover { color: var(--ink); }
+.sh-row .cnt-flip[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.sh-row .cnt-flip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sh-row .star { flex: none; color: var(--accent); font-size: var(--fs-3); }
 /* About + updates (owner 2026-10-01) */
 .about-head { display: flex; align-items: center; gap: var(--s-3); padding: 4px 0 10px; }

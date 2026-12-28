@@ -565,6 +565,13 @@
               <button class="seg-btn" data-day="pick" type="button" role="radio"><span class="pick-l" data-i18n="sh.day.pick">Pick…</span></button>
             </div>
             <div class="day-pop" id="day-pop" hidden></div>
+            <!-- finished subtasks under the day filter: all of them, or only the ones ticked in the range (a row's counter flips one task) -->
+            <div class="day-subs"><span id="sh-daysubs-l" data-i18n="sh.daySubs">Finished subtasks</span>
+              <span class="inc-mini" id="sh-daysubs" role="radiogroup" aria-labelledby="sh-daysubs-l">
+                <button type="button" role="radio" data-daysubs="all" data-i18n="sh.subs.all" data-i18n-title="sh.daySubs.allTitle">All</button>
+                <button type="button" role="radio" data-daysubs="range" data-i18n="sh.daySubs.range" data-i18n-title="sh.daySubs.rangeTitle">In range</button>
+              </span>
+            </div>
           </div>
         </div>
       </div>

@@ -864,9 +864,8 @@
     if (!t) return out;
     const add = ns => { for (const n of ns || []) if (!out.includes(n)) out.push(n); };
     add(t.imgs);
-    if (mode !== 'off') for (const s of t.subs || []) {
+    if (mode !== 'off') for (const s of mode === 'phases' ? window.ShareText.phaseSubs(t.subs) : t.subs || []) {
       if (mode === 'open' && s.done) continue;
-      if (mode === 'phases' && !(s.ph && !s.under)) continue;
       add(s.im);
     }
     return out;
@@ -1251,6 +1250,13 @@
     const a = new Date(f.from), b = new Date(f.to);
     return midnight(a).getTime() === midnight(b).getTime() ? dShort(a) : `${dShort(a)} – ${dShort(b)}`;
   }
+  // Finished subtasks under a day filter: a general choice (Day menu: All · In range, remembered) + exceptions — a click on
+  // a row's counter flips that one task (kept while the app runs; changing the general choice clears them). Open subtasks
+  // always stay.
+  let rangeSubs = false; try { rangeSubs = localStorage.getItem('share.daySubs') === 'range'; } catch (e) {}
+  const flipped = new Set(); // keyOf(task)
+  const trims = t => !!dayFilter() && window.ShareText.taskInDay(t, dayFilter()) && flipped.has(keyOf(t)) !== rangeSubs;
+  const inMessage = t => (trims(t) ? window.ShareText.trimSubs(t, dayFilter()) : t); // the task as the message shows it
   const STEP = 30;
   let limit = STEP;
   // Include toggles (owner 2026-09-30): Subtasks · Priority · Dates in BOTH formats, remembered PER format — Markdown starts
@@ -1296,13 +1302,23 @@
   }
   const hit = t => !query || [t.title, ...(t.notes || []), ...(t.subs || []).map(s => s.t)].some(x => String(x).toLowerCase().includes(query));
   const pickedIn = arr => arr.filter(t => sel.has(keyOf(t))).length;
+  // the counter = done/total of the subtasks that go into the message. Under a day filter, a task with finished subtasks
+  // outside the range gets a button: the click flips whether they come along
+  function countHtml(t, off) {
+    const all = t.subs || [], subs = inMessage(t).subs || [], f = dayFilter();
+    if (!all.length) return '';
+    const n = `${subs.filter(s => s.done).length}/${subs.length}`, mode = opts[fmt].subs;
+    const older = f && !off && (mode === 'all' || mode === 'phases') ? all.length - (window.ShareText.trimSubs(t, f).subs || []).length : 0;
+    if (!older) return `<span class="tag">${n}</span>`;
+    const on = trims(t), tip = T(on ? 'sh.cnt.range' : 'sh.cnt.all', { n: older });
+    return `<button class="tag cnt-flip" type="button" data-flip aria-pressed="${on}" title="${esc(tip)}" aria-label="${esc(n + ' — ' + tip)}">${window.UI.icon(on ? 'today' : 'allDays')}${n}</button>`;
+  }
   function rowHtml(t) {
-    const subs = t.subs || [];
     const off = !window.ShareText.taskInDay(t, dayFilter()); // done outside the range: dimmed, still pickable
     return `<div class="sh-row ${sel.has(keyOf(t)) ? 'sel' : ''}${off ? ' off' : ''}" data-key="${esc(keyOf(t))}"${off ? ` title="${esc(T('sh.day.off'))}"` : ''}>
       <span class="sh-chk" aria-hidden="true"></span>
       <span class="shtitle">${inline(t.title)}</span>
-      ${subs.length ? `<span class="tag">${subs.filter(s => s.done).length}/${subs.length}</span>` : ''}
+      ${countHtml(t, off)}
       ${t.dueText ? `<span class="tag">${esc(t.dueText)}</span>` : ''}
     </div>`;
   }
@@ -1339,6 +1355,7 @@
     $('sh-day-val').textContent = dayMode === 'pick' && pickA ? dayLabel() : T({ all: 'sh.day.all', today: 'sh.day.today', yday: 'sh.day.yday' }[dayMode] || 'sh.day.today');
     $('sh-day-btn').classList.toggle('on', dayMode !== 'all'); // a filter ON: the chip wears the accent + a × (owner 2026-10-29)
     $('sh-day-x').hidden = dayMode === 'all';
+    $('sh-daysubs').querySelectorAll('[data-daysubs]').forEach(b => { const s = (b.dataset.daysubs === 'range') === rangeSubs; b.classList.toggle('sel', s); b.setAttribute('aria-checked', s); });
     for (const [id, k] of INC) { const v = !!opts[fmt][k]; $(id).classList.toggle('on', v); $(id).setAttribute('aria-pressed', v); }
     // Q6: Images is Markdown-only — text can't carry pictures; the title says what the tick does
     $('sh-imgs').disabled = fmt === 'text';
@@ -1362,7 +1379,7 @@
     $('sh-sub').querySelectorAll('.seg-btn').forEach(b => cnt(b, all[page] ? all[page][b.dataset.sub] : 0));
     $('btn-copy').disabled = !n; $('btn-export').disabled = !n; $('btn-wa').disabled = !n;
     // Q6b (owner 2026-11-21): "Copy images (N)" — the picked tasks' own images + their subtasks' as the Subtasks
-    // option shows them ('off' → none, 'open' → open subs only, 'phases' → phase lines only), de-duplicated, in order
+    // option shows them ('off' → none, 'open' → open subs only, 'phases' → phases + their steps), de-duplicated, in order
     const mode = opts[fmt].subs;
     pickedImgs = [];
     const seen = new Set();
@@ -1371,10 +1388,10 @@
       const L = lists(tag);
       for (const t of [...L.now, ...L.open, ...L.done].filter(x => sel.has(keyOf(x)))) {
         add(t.imgs);
-        for (const s of t.subs || []) {
+        const subs = inMessage(t).subs || [];
+        for (const s of mode === 'phases' ? window.ShareText.phaseSubs(subs) : subs) {
           if (mode === 'off') break;
           if (mode === 'open' && s.done) continue;
-          if (mode === 'phases' && !(s.ph && !s.under)) continue;
           add(s.im);
         }
       }
@@ -1390,7 +1407,7 @@
       const L = lists(tag), p = arr => arr.filter(t => sel.has(keyOf(t)));
       return { name: T(tag === 'work' ? 'win.tab.work' : 'win.tab.personal'), done: p(L.done), now: p(L.now), open: p(L.open) };
     });
-    return window.ShareText.buildShare({ groups, fmt: k, withPrio: opts[k].prio, withDates: opts[k].dates, withSubs: opts[k].subs, date: dayFilter() ? dayLabel() : today, day: dayFilter(), imgDir: imgDir || null });
+    return window.ShareText.buildShare({ groups, fmt: k, withPrio: opts[k].prio, withDates: opts[k].dates, withSubs: opts[k].subs, date: dayFilter() ? dayLabel() : today, day: dayFilter(), rangeSubs: trims, imgDir: imgDir || null });
   }
   const picked = () => notesOn().some(tag => { const L = lists(tag); return pickedIn(L.now) + pickedIn(L.open) + pickedIn(L.done); });
   $('share-list').addEventListener('click', e => {
@@ -1399,6 +1416,13 @@
     const row = e.target.closest('.sh-row');
     if (!row) return;
     const k = row.dataset.key;
+    if (e.target.closest('[data-flip]')) { // the counter: this task's finished subtasks, all ⇄ in range; never picks the row
+      flipped.has(k) ? flipped.delete(k) : flipped.add(k);
+      window.SFX.play('tick'); renderShare();
+      const b = [...$('share-list').querySelectorAll('.sh-row')].find(r => r.dataset.key === k)?.querySelector('[data-flip]');
+      if (b) b.focus({ preventScroll: true });
+      return;
+    }
     sel.has(k) ? sel.delete(k) : sel.add(k);
     row.classList.toggle('sel', sel.has(k)); // the row's [ ] / [x] is drawn from .sel
     syncShare();
@@ -1497,10 +1521,17 @@
     if (anchorTs === null) setTimeout(() => setPop('sh-day-btn', false), 380); // a finished span closes the menu
   });
   for (const [id, k] of INC) $(id).addEventListener('click', () => { opts[fmt][k] = !opts[fmt][k]; window.SFX.play('tick'); saveOpts(); paintControls(); });
+  $('sh-daysubs').addEventListener('click', e => { // the menu stays open: the rows behind it show the effect
+    const b = e.target.closest('[data-daysubs]');
+    if (!b || (b.dataset.daysubs === 'range') === rangeSubs) return;
+    rangeSubs = !rangeSubs; flipped.clear();
+    try { localStorage.setItem('share.daySubs', rangeSubs ? 'range' : 'all'); } catch (err) {}
+    window.SFX.play('tick'); applyDay();
+  });
   $('sh-subs').addEventListener('click', e => {
     const b = e.target.closest('[data-subs]');
     if (!b || b.dataset.subs === opts[fmt].subs) return;
-    opts[fmt].subs = b.dataset.subs; window.SFX.play('tick'); saveOpts(); paintControls();
+    opts[fmt].subs = b.dataset.subs; window.SFX.play('tick'); saveOpts(); applyDay(); // the rows too: Open / Off have no finished subtasks to flip
   });
   const flashBtn = (b, text) => { const old = b.textContent; b.textContent = text; setTimeout(() => { b.textContent = old; }, 1200); };
   $('btn-copy').addEventListener('click', async () => {
