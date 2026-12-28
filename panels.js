@@ -1232,16 +1232,16 @@
   const sel = new Set(); // keys: 'o:<id>' open, 'd:<id>' done — picks survive page switches while the app runs
   const folded = { now: false, open: false };
   // day filter (#12, owner 2026-10-05): All · Today · Yesterday · Pick… (a day or a range). Every opening starts on
-  // All (owner 2026-10-29); a filter ON shows on the Day chip (accent + a × back to All). lib/share.js trimTask keeps
-  // only what changed in the range (hidden stamps).
+  // All; a filter ON shows on the Day chip (accent + a × back to All). It filters tasks, never their subtasks
+  // (lib/share.js taskInDay). Yesterday or one picked day = from that day UNTIL NOW; only a second click sets an earlier end.
   let dayMode = 'all', pickA = null, pickB = null, calMonth = null;
   const DAY = 864e5;
   const midnight = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   function dayFilter() {
     const R = window.ShareText.dayRange, t0 = midnight();
     if (dayMode === 'today') return R(t0);
-    if (dayMode === 'yday') return R(new Date(t0.getTime() - DAY));
-    if (dayMode === 'pick' && pickA) return R(pickA, pickB || pickA);
+    if (dayMode === 'yday') return R(new Date(t0.getTime() - DAY), t0);
+    if (dayMode === 'pick' && pickA) return R(pickA, pickB || t0);
     return null;
   }
   const dShort = d => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
@@ -1298,7 +1298,7 @@
   const pickedIn = arr => arr.filter(t => sel.has(keyOf(t))).length;
   function rowHtml(t) {
     const subs = t.subs || [];
-    const off = dayFilter() && !window.ShareText.trimTask(t, { day: dayFilter() }); // nothing that day: dimmed, still pickable
+    const off = !window.ShareText.taskInDay(t, dayFilter()); // done outside the range: dimmed, still pickable
     return `<div class="sh-row ${sel.has(keyOf(t)) ? 'sel' : ''}${off ? ' off' : ''}" data-key="${esc(keyOf(t))}"${off ? ` title="${esc(T('sh.day.off'))}"` : ''}>
       <span class="sh-chk" aria-hidden="true"></span>
       <span class="shtitle">${inline(t.title)}</span>
@@ -1491,8 +1491,8 @@
     const d = e.target.closest('.dcal button[data-ts]');
     if (!d) return;
     const ts = +d.dataset.ts;
-    if (anchorTs === null) { anchorTs = ts; pickA = new Date(ts); pickB = null; } // first click: that day
-    else { pickA = new Date(Math.min(anchorTs, ts)); pickB = new Date(Math.max(anchorTs, ts)); anchorTs = null; } // second: the span
+    if (anchorTs === null) { anchorTs = ts; pickA = new Date(ts); pickB = null; } // first click: from that day until now
+    else { pickA = new Date(Math.min(anchorTs, ts)); pickB = new Date(Math.max(anchorTs, ts)); anchorTs = null; } // second: the span (the same day twice = that day only)
     dayMode = 'pick'; window.SFX.play('tick'); drawCal(); applyDay();
     if (anchorTs === null) setTimeout(() => setPop('sh-day-btn', false), 380); // a finished span closes the menu
   });
